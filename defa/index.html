@@ -1282,7 +1282,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var series = {};
     var firstDate = m + '-01';
     var lastDate = m + '-' + pad(info.days);
-    var from = start < firstDate ? start : firstDate;
+    var from = start;
     seriesFor(from, lastDate).forEach(function (r) { series[r.date] = r; });
 
     var h = '';

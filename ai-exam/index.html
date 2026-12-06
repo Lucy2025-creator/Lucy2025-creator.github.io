@@ -189,6 +189,14 @@ textarea.code{font-family:Consolas,"Courier New",monospace;min-height:140px;font
 .self.show{display:flex}
 .self label{font-size:13px;color:var(--sub)}
 .self input{width:78px}
+.self input:disabled{background:#f1f2f8;color:#9aa1b5}
+.self-btns{display:flex;gap:6px;flex-wrap:wrap}
+.self-chip{border:1px solid var(--line);background:#fff;color:var(--sub);font:inherit;font-size:12px;
+  padding:4px 10px;border-radius:999px;cursor:pointer;transition:.15s;white-space:nowrap}
+.self-chip:hover{border-color:#c9c7f7;color:var(--accent)}
+.self-chip.on{background:var(--accent-soft);border-color:#c7c4fb;color:var(--accent);font-weight:700}
+.q.self-ok{border-color:#b7e6d3;box-shadow:0 0 0 2px rgba(16,185,129,.12)}
+.q.self-bad{border-color:#f6c9c9;box-shadow:0 0 0 2px rgba(229,72,77,.1)}
 .verdict{font-size:13px;font-weight:700;margin-left:auto}
 .v-ok{color:var(--ok)} .v-bad{color:var(--bad)} .v-warn{color:var(--warn)}
 .q.unanswered{border-color:var(--warn);box-shadow:0 0 0 2px rgba(221,139,0,.16)}
@@ -2244,13 +2252,20 @@ function renderQ(q){
   }else if(q.type==="code"){
     inner += ideHTML(q);
   }else{
-    inner += `<textarea data-q="${q.id}" placeholder="请输入要点，提交后对照参考答案自评">${esc(answers[q.id]||"")}</textarea>`;
+    inner += `<textarea data-q="${q.id}" placeholder="先写要点；提交后对照参考答案，用 0 / 半 / 满分 自评（会计入总分）">${esc(answers[q.id]||"")}</textarea>`;
   }
   inner += (submitted ? "" : ansBtnHTML(q)) + refHTML(q);
   if(q.type==="code" || q.type==="short"){
     const sv = (selfScores[q.id]!==undefined ? selfScores[q.id] : 0);
-    inner += `<div class="self" id="self-${q.id}"><label>自评得分（0–${q.score}）</label>
-      <input type="number" min="0" max="${q.score}" value="${sv}" data-q="${q.id}">
+    const half = Math.round(q.score/2);
+    inner += `<div class="self show" id="self-${q.id}">
+      <label>${submitted?"按上面要点自评":"提交后显示参考答案，再自评"}</label>
+      <div class="self-btns">
+        <button type="button" class="self-chip${sv===0?" on":""}" data-less="0" ${submitted?"":"disabled"}>0 分</button>
+        <button type="button" class="self-chip${sv===half&&half!==0?" on":""}" data-less="${half}" ${submitted?"":"disabled"}>${half} 分</button>
+        <button type="button" class="self-chip${sv===q.score?" on":""}" data-less="${q.score}" ${submitted?"":"disabled"}>${q.score} 分（满分）</button>
+      </div>
+      <input type="number" min="0" max="${q.score}" value="${sv}" data-q="${q.id}" ${submitted?"":"disabled"}>
       <span class="verdict" id="verdict-${q.id}"></span></div>`;
   }else{
     inner += `<div class="verdict" id="verdict-${q.id}" style="margin-top:10px"></div>`;
@@ -2293,12 +2308,11 @@ function bindQ(q, el){
     const inp = el.querySelector(`[data-q="${q.id}"]`);
     if(inp) inp.oninput = ()=>{ answers[q.id] = inp.value; if(submitted) resetMark(q.id, el); };
     const si = el.querySelector(`.self input[data-q="${q.id}"]`);
-    if(si) si.oninput = ()=>{
-      touched[q.id] = true;
-      const v = parseFloat(si.value)||0;
-      selfScores[q.id] = Math.max(0, Math.min(q.score, v));
-      refreshSummary();
-    };
+    if(si) si.oninput = ()=> setSelf(q, parseFloat(si.value));
+    const box = el.querySelector(".self");
+    if(box) box.querySelectorAll("[data-less]").forEach(b=>{
+      b.onclick = ()=> setSelf(q, +b.dataset.less);
+    });
   }
 }
 
@@ -2320,11 +2334,44 @@ function myText(q){
   return String(answers[q.id]||"").trim();
 }
 
+/* 自评：即时生效——改分数立刻更新判定、总分、正确率与错题本 */
+function selfNeed(q){ return q.score * 0.6; }
+function setSelf(q, val, silent){
+  const v = Math.max(0, Math.min(q.score, isNaN(val) ? 0 : val));
+  selfScores[q.id] = v; touched[q.id] = true;
+  const el = $("#q-"+q.id);
+  const box = el ? el.querySelector(".self") : null;
+  const si = box ? box.querySelector("input") : null;
+  if(si && +si.value !== v) si.value = v;
+  if(box) box.querySelectorAll("[data-less]").forEach(b=>b.classList.toggle("on", +b.dataset.less === v));
+  if(!submitted){ refreshSummary(); return; }
+  const ok = v >= selfNeed(q);
+  const was = results[q.id];
+  results[q.id] = ok ? "ok" : "bad";
+  applyResult(q);
+  if(el){
+    el.classList.toggle("self-ok", ok);
+    el.classList.toggle("self-bad", !ok);
+  }
+  if(ok){
+    if(was !== "ok" && BOOK[q.id]){
+      const done = bookRight(q);        // 连对 2 次自动移出；否则排到 2 天后
+      if(done && !silent) toast("自评达标：这道题已移出错题本");
+    }
+  }else{
+    if(was !== "bad"){
+      bookWrong(q, myText(q));
+      if(!silent) toast("已加入错题本，明天再看一遍");
+    }
+  }
+  refreshSummary(); updateTopBadge();
+}
+
 function grade(){
   if(!paper.length) return;
   if(timerId){ elapsedSec += Math.floor((Date.now()-startTs)/1000); stopTimer(); renderTimer(elapsedSec); }
   results = {};
-  let obj=0, subj=0, right=0, objCount=0, unanswered=0, added=0, mastered=0;
+  let obj=0, subj=0, right=0, objCount=0, unanswered=0, added=0, mastered=0, unself=0;
   paper.forEach(q=>{
     if(!isAnswered(q)){
       unanswered++; results[q.id] = "warn"; return;
@@ -2345,6 +2392,7 @@ function grade(){
       const sc = selfScores[q.id]||0;
       subj += sc;
       results[q.id] = sc >= q.score*0.6 ? "ok" : "bad";
+      if(!touched[q.id]) unself++;
       if(touched[q.id]){
         if(sc >= q.score*0.6){ if(BOOK[q.id]){ if(bookRight(q)) mastered++; } }
         else { bookWrong(q, myText(q).slice(0,600)); added++; }
@@ -2359,9 +2407,11 @@ function grade(){
   $("#sSubj").textContent = subj;
   $("#sTotal").textContent = obj + subj;
   $("#sAcc").textContent = (objCount ? Math.round(right/objCount*100) : 0) + "%";
+  refreshSummary();       // 顺带把「主观题自评 / 满分」的标签写对
   let msg = unanswered>0
     ? `⚠ 有 ${unanswered} 题未作答，已用黄色边框标出，请补答后重新提交。`
     : "全部题目均已作答。";
+  if(unself>0) msg += `　还有 ${unself} 道主观题没自评（暂记 0 分），在上面按要点点一下「0 / 半 / 满分」即可计入总分。`;
   if(added) msg += `　${added} 题已加入错题本。`;
   if(mastered) msg += `　${mastered} 题已标记「已掌握」。`;
   $("#unansTip").textContent = msg;
@@ -2407,15 +2457,18 @@ function applyResult(q){
 
 function refreshSummary(){
   if(!submitted) return;
-  let obj=0, subj=0;
+  let obj=0, subj=0, subjFull=0, right=0, cnt=0;
   paper.forEach(q=>{
-    if(q.type==="choice"){ if(answers[q.id]===q.answer) obj += q.score; }
-    else if(q.type==="fill"){ if(gradeFill(q)) obj += q.score; }
-    else { subj += selfScores[q.id]||0; }
+    if(q.type==="choice"){ cnt++; if(answers[q.id]===q.answer){ obj += q.score; right++; } }
+    else if(q.type==="fill"){ cnt++; if(gradeFill(q)){ obj += q.score; right++; } }
+    else { subj += selfScores[q.id]||0; subjFull += q.score; }
   });
   $("#sObj").textContent = obj;
   $("#sSubj").textContent = subj;
   $("#sTotal").textContent = obj + subj;
+  $("#sAcc").textContent = (cnt ? Math.round(right/cnt*100) : 0) + "%";
+  const lab = $("#sSubj").parentElement.querySelector(".lab");
+  if(lab) lab.textContent = "主观题自评 / " + subjFull;
 }
 
 function resetPaper(){

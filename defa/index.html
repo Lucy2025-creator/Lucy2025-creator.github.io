@@ -670,7 +670,10 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var c = state.cards[id];
     return !!(c && c.seen && c.last === today());
   }
-  function planIds() { return state.plan ? state.plan.due.concat(state.plan.nw) : []; }
+  function planIds() {
+    if (!state.plan) return [];
+    return state.plan.due.concat(state.plan.nw, state.plan.done || []);
+  }
   function planTotal() { return planIds().length; }
   function planDone() {
     var n = 0;
@@ -700,7 +703,12 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     if (q > 0) {
       ITEMS.forEach(function (_, i) { if (nw.length < q && isNew(i)) nw.push(i); });
     }
-    state.plan = { d: t, due: due, nw: nw, rev: false };
+    // 今天已经做过的题并入今日任务，保证中途接入/升级时进度连续
+    var extra = [];
+    ITEMS.forEach(function (_, i) {
+      if (answeredToday(i) && due.indexOf(i) < 0 && nw.indexOf(i) < 0) extra.push(i);
+    });
+    state.plan = { d: t, due: due, nw: nw, done: extra, rev: false };
     var dr = dayRec(t);
     dr.plan = due.length + nw.length;
     save();

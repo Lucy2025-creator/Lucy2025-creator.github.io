@@ -93,6 +93,13 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .ps-track{flex:1;height:6px;background:#E1DDCE;border-radius:99px;overflow:hidden;min-width:80px}
 .ps-track i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#1E5A47,#3E8C6F);transition:width .28s ease}
 .ps-meta{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ps-sub{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap;border-left:1px solid var(--line);padding-left:14px;margin-left:2px;font-variant-numeric:tabular-nums}
+.ps-sub em{font-style:normal;color:#93A09A;letter-spacing:.02em}
+.ps-sub b{font-family:var(--serif);font-size:12.5px;color:var(--ink-2);font-weight:700}
+.ps-sub span{color:var(--muted)}
+.ps-sub i{font-style:normal;color:#B4BDB6}
+.ps-sub-track{display:inline-block;width:56px;height:3px;background:#E1DDCE;border-radius:99px;overflow:hidden;margin-left:4px}
+.ps-sub-track i{display:block;height:100%;width:0;background:#8FA79A;border-radius:99px;transition:width .28s ease}
 
 /* ===== 答题舞台 ===== */
 .stage{width:min(1080px,100%);margin:0 auto;padding:24px 24px 96px;display:grid;grid-template-columns:minmax(0,1fr) 226px;gap:20px;align-items:start;flex:1;align-content:start}
@@ -320,6 +327,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
   .wrap,.stage{padding:18px 14px 90px}
   .topbar-in{padding:8px 12px}
   .pstrip-in{padding:8px 14px}
+  .ps-sub{display:none}
   .only-mobile{display:inline-flex}
   .mode-pill{display:none}
   .stem{font-size:17px}
@@ -367,7 +375,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 
     <div class="nav-title">练习模式</div>
     <div class="nav">
-      <button data-mode="plan" onclick="App.switchMode('plan')"><span>今日计划</span><span class="cnt" id="dueCnt">0</span></button>
+      <button data-mode="plan" onclick="App.switchMode('plan')"><span>今日任务</span><span class="cnt" id="dueCnt">0</span></button>
       <button data-mode="free" onclick="App.switchMode('free')"><span>自由练习</span></button>
       <button data-mode="review" onclick="App.switchMode('review')"><span>到期复习</span></button>
       <button data-mode="wrong" onclick="App.switchMode('wrong')"><span>错题重练</span><span class="cnt" id="wrongCnt">0</span></button>
@@ -424,12 +432,17 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
       </div>
     </div>
 
-    <!-- 本轮进度：通栏细条 -->
+    <!-- 进度：上层今日任务（主），下层当前模式（次） -->
     <div class="pstrip" id="pstrip">
       <div class="pstrip-in">
-        <span class="ps-label"><em id="psLabel">本轮</em> <b id="psCur">0</b><i>/</i><span id="psTotal">0</span></span>
+        <span class="ps-label"><em>今日任务</em> <b id="psCur">0</b><i>/</i><span id="psTotal">0</span></span>
         <div class="ps-track"><i id="psFill"></i></div>
         <span class="ps-meta" id="psMeta">已答 0 · 正确 0</span>
+        <span class="ps-sub" id="psSubWrap">
+          <em id="psSubLabel">本轮</em>
+          <b id="psSubCur">0</b><i>/</i><span id="psSubTotal">0</span>
+          <span class="ps-sub-track"><i id="psSubFill"></i></span>
+        </span>
       </div>
     </div>
 
@@ -919,7 +932,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       if (b) b.classList.toggle('on', state.view === v);
     });
     var mp = document.getElementById('modePill');
-    if (mp) mp.textContent = (state.round === 'consolidate' ? '当日巩固' : ({ plan: '今日任务', free: '自由练习', review: '到期复习', wrong: '错题重练', fav: '我的收藏' })[state.mode]) +
+    if (mp) mp.textContent = (MODE_LABEL[state.mode] || '今日任务') +
       ' · ' + (state.filterType === 'all' ? '全部题型' : TYPE[state.filterType]) +
       ' · ' + (state.filterCh === 'all' ? '全部章节' : chName(+state.filterCh));
     var w = 0; ITEMS.forEach(function (_, i) { if (isWrong(i)) w++; });
@@ -941,33 +954,34 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     save();
   }
 
-  /* ---------- 渲染：本轮进度条（分母固定，不再跳动） ---------- */
+  /* ---------- 渲染：进度条（上层今日任务固定为主条，下层当前模式为次条） ---------- */
+  var MODE_LABEL = { plan: '今日任务', free: '自由练习', review: '到期复习', wrong: '错题重练', fav: '我的收藏' };
+
   function renderStrip() {
     if (!state.plan) ensurePlan();
-    var label, cur, total, right, note;
-    if (state.mode === 'plan' && state.round === 'plan') {
-      label = '今日任务';
-      total = planTotal();
-      cur = planDone();
-      right = planRight();
-      note = '新题 ' + state.plan.nw.length + ' · 复习 ' + state.plan.due.length;
-    } else {
-      label = state.round === 'consolidate' ? '当日巩固' : '本轮';
-      total = state.queue.length;
-      cur = 0; right = 0;
-      state.queue.forEach(function (id) {
-        if (state.hits[id] != null) { cur++; if (state.hits[id]) right++; }
-      });
-      note = '已答 ' + cur;
-    }
-    var pct = total ? Math.round(cur / total * 100) : 0;
-    if (pct > 100) pct = 100;
-    var l = document.getElementById('psLabel');
-    if (l) l.textContent = label;
-    document.getElementById('psCur').textContent = cur;
+
+    /* 主条：今日任务，永远按冻结计划算，不随筛选/模式变化 */
+    var total = planTotal(), done = planDone(), right = planRight();
+    var pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+    document.getElementById('psCur').textContent = done;
     document.getElementById('psTotal').textContent = total;
     document.getElementById('psFill').style.width = pct + '%';
-    document.getElementById('psMeta').textContent = note + ' · 正确 ' + right + ' · ' + pct + '%';
+    document.getElementById('psMeta').textContent = pct + '% · 正确 ' + right +
+      (total ? ' · 新题 ' + state.plan.nw.length + ' / 复习 ' + state.plan.due.length : '');
+
+    /* 次条：当前模式的这一轮 */
+    var st = state.queue.length, sd = 0;
+    state.queue.forEach(function (id) { if (state.hits[id] != null) sd++; });
+    var wrap = document.getElementById('psSubWrap');
+    var sameAsMain = state.mode === 'plan' && state.filterCh === 'all' && state.filterType === 'all' &&
+      st === total - done;
+    if (!wrap) return;
+    if (sameAsMain || !st) { wrap.style.display = 'none'; return; }
+    wrap.style.display = '';
+    document.getElementById('psSubLabel').textContent = MODE_LABEL[state.mode] === '今日任务' ? '本轮' : MODE_LABEL[state.mode];
+    document.getElementById('psSubCur').textContent = sd;
+    document.getElementById('psSubTotal').textContent = st;
+    document.getElementById('psSubFill').style.width = (st ? Math.min(100, Math.round(sd / st * 100)) : 0) + '%';
   }
 
   /* ---------- 渲染：题目 ---------- */
@@ -980,11 +994,6 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       return;
     }
     if (!it) {
-      if (state.mode === 'plan' && state.round === 'plan' && planTotal() > 0 &&
-          planDone() >= planTotal() && !state.plan.rev) {
-        startConsolidate();
-        return;
-      }
       box.innerHTML = doneCardHtml();
       renderDock();
       return;
@@ -1086,20 +1095,17 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var acc = done ? Math.round(right / done * 100) : 0;
     var title, desc, btns = '';
     if (state.mode === 'plan') {
-      if (state.round === 'consolidate') {
-        title = '当日巩固完成';
-        desc = '今天学的 ' + total + ' 题已经过了一遍，答对 ' + right + ' 题（' + acc + '%）。' +
-          '没答对的题已进入错题本，明天会按 1 天间隔自动安排复习。';
-        btns += '<button class="btn" onclick="App.consolidate()">再巩固一遍</button>';
-      } else if (total && done >= total) {
+      if (total && done >= total) {
         title = '今日任务完成';
-        desc = '共 ' + total + ' 题，答对 ' + right + ' 题（' + acc + '%）。可以继续做当日巩固，或提前推进后面的新题。';
+        desc = '共 ' + total + ' 题，答对 ' + right + ' 题（' + acc + '%）。答对的题明天开始按 1→2→4→7 天复习；' +
+          '答错的已经进错题本，明天会再安排。';
+        btns += '<button class="btn" onclick="App.switchMode(\'wrong\')">现在复盘错题</button>';
       } else {
         title = '当前筛选下没有待做的题';
         desc = '今日任务还剩 ' + Math.max(0, total - done) + ' 题，切回「全部章节 / 全部题型」继续。';
         btns += '<button class="btn primary" onclick="App.clearFilter()">恢复全部筛选</button>';
+        btns += '<button class="btn" onclick="App.switchMode(\'wrong\')">错题重练</button>';
       }
-      btns += '<button class="btn" onclick="App.switchMode(\'wrong\')">错题重练</button>';
       btns += '<button class="btn" onclick="App.switchMode(\'free\')">提前学新题</button>';
     } else {
       title = '本轮完成';
@@ -1125,7 +1131,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     box.querySelectorAll('[data-self]').forEach(function (b) {
       b.onclick = function () {
         var ok = b.getAttribute('data-self') === '1';
-        record(item(), ok, curId(), state.round === 'consolidate');
+        record(item(), ok, curId());
         state.revealed = true;
         state.submitted = true;
         renderAll();
@@ -1146,7 +1152,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     state.answer = [key];
     state.submitted = true;
     var ok = judge(it, state.answer);
-    record(it, ok, curId(), state.round === 'consolidate');
+    record(it, ok, curId());
     renderAll();
     scheduleNext(ok);
   }
@@ -1157,7 +1163,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     if (!state.answer.length) { toast('请先选择选项'); return; }
     state.submitted = true;
     var ok = judge(it, state.answer);
-    record(it, ok, curId(), state.round === 'consolidate');
+    record(it, ok, curId());
     renderAll();
     scheduleNext(ok);
   }
@@ -1175,31 +1181,9 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
 
   function finishRound() {
-    if (state.mode === 'plan' && state.round === 'plan' && planTotal() > 0 &&
-        planDone() >= planTotal() && !state.plan.rev) {
-      startConsolidate();
-      return;
-    }
     state.finished = true;
     renderAll();
-    toast(state.round === 'consolidate' ? '当日巩固完成' : '本轮已完成');
-  }
-
-  /* 当日巩固：把今天做过的题再走一遍，只记对错、不改复习计划 */
-  function startConsolidate(manual) {
-    var ids = planIds().filter(answeredToday);
-    if (!ids.length) { toast('今天还没有做过的题'); return; }
-    state.plan.rev = true;
-    save();
-    state.mode = 'plan';
-    state.round = 'consolidate';
-    state.queue = shuffle(ids);
-    state.idx = 0;
-    state.hits = {};
-    resetAnswer();
-    renderAll();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    toast('进入当日巩固：' + ids.length + ' 题' + (manual ? '' : '（答过）'));
+    toast('本轮已完成');
   }
   function prev() {
     clearNext();
@@ -1226,10 +1210,10 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
         hint.innerHTML = '第 <b>' + (total ? state.idx + 1 : 0) + '</b> / 剩余 <b>' + total + '</b> 题　·　今日已完成 <b>' +
           planDone() + '</b> / ' + planTotal();
       } else {
-        var done = 0;
-        state.queue.forEach(function (id) { if (state.hits[id] != null) done++; });
-        hint.innerHTML = (state.round === 'consolidate' ? '当日巩固　' : '') + '第 <b>' + (total ? state.idx + 1 : 0) +
-          '</b> 题 / 共 <b>' + total + '</b> 题　·　已答 ' + done +
+        var done0 = 0;
+        state.queue.forEach(function (id) { if (state.hits[id] != null) done0++; });
+        hint.innerHTML = '第 <b>' + (total ? state.idx + 1 : 0) +
+          '</b> 题 / 共 <b>' + total + '</b> 题　·　本轮已答 ' + done0 +
           (state.autoNext ? '　·　自动跳题（仅答对）' + (state.autoDelay / 1000) + 's' : '');
       }
     }
@@ -1704,7 +1688,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     },
     filterType: function (t) { state.filterType = t; resetQueue(); },
     clearFilter: function () { state.filterCh = 'all'; state.filterType = 'all'; resetQueue(); },
-    consolidate: function () { startConsolidate(true); },
+
     toggleFav: function () {
       var id = curId(); if (id == null) return;
       state.fav[id] = !state.fav[id];
@@ -1779,6 +1763,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
   applyView();
 })();
+
 </script>
 <script>/* __GATE_BEGIN__ */
 /* ==========================================================================

@@ -86,6 +86,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .pstrip{background:linear-gradient(180deg,rgba(252,250,243,.9),rgba(239,237,229,.6));border-bottom:1px solid var(--line)}
 .pstrip-in{width:min(1080px,100%);margin:0 auto;padding:9px 24px 10px;display:flex;align-items:center;gap:16px}
 .ps-label{font-size:12px;color:var(--muted);letter-spacing:.02em;white-space:nowrap}
+.ps-label em{font-style:normal;color:var(--ink-2)}
 .ps-label b{font-family:var(--serif);font-size:17px;color:var(--ink);font-weight:700}
 .ps-label span{font-family:var(--serif);font-size:15px;color:var(--ink-2)}
 .ps-label i{font-style:normal;margin:0 4px;color:#A8B2AB}
@@ -426,7 +427,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
     <!-- 本轮进度：通栏细条 -->
     <div class="pstrip" id="pstrip">
       <div class="pstrip-in">
-        <span class="ps-label">本轮 <b id="psCur">0</b><i>/</i><span id="psTotal">0</span></span>
+        <span class="ps-label"><em id="psLabel">本轮</em> <b id="psCur">0</b><i>/</i><span id="psTotal">0</span></span>
         <div class="ps-track"><i id="psFill"></i></div>
         <span class="ps-meta" id="psMeta">已答 0 · 正确 0</span>
       </div>
@@ -574,6 +575,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     cards: {}, fav: {}, daily: {}, lastDay: '', planStart: '',
     filterCh: 'all', filterType: 'all', mode: 'plan',
     queue: [], idx: 0, answer: [], submitted: false, revealed: false, hits: {},
+    finished: false,
+    plan: null, round: 'plan',
     autoNext: false, autoDelay: 1200,
     view: 'practice',
     bankShown: 40, bankOpen: {},
@@ -603,7 +606,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       localStorage.setItem(KEY, JSON.stringify({
         cards: state.cards, fav: state.fav, daily: state.daily, lastDay: state.lastDay,
         autoNext: state.autoNext, autoDelay: state.autoDelay,
-        planStart: state.planStart, cur: curId()
+        planStart: state.planStart, cur: curId(),
+        plan: state.plan, round: state.round
       }));
     } catch (e) {}
   }
@@ -619,6 +623,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       state.autoNext = !!o.autoNext;
       state.autoDelay = o.autoDelay || 1200;
       state.planStart = o.planStart || '';
+      state.plan = o.plan && o.plan.d === today() ? o.plan : null;
+      state.round = o.round || 'plan';
       state._restore = o.cur;
     } catch (e) {}
   }
@@ -659,6 +665,64 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     return Math.max(1, Math.ceil(left / days));
   }
 
+  /* ---------- 今日任务（当天冻结，不再随答题漂移） ---------- */
+  function answeredToday(id) {
+    var c = state.cards[id];
+    return !!(c && c.seen && c.last === today());
+  }
+  function planIds() { return state.plan ? state.plan.due.concat(state.plan.nw) : []; }
+  function planTotal() { return planIds().length; }
+  function planDone() {
+    var n = 0;
+    planIds().forEach(function (id) { if (answeredToday(id)) n++; });
+    return n;
+  }
+  function planRight() {
+    var n = 0;
+    planIds().forEach(function (id) {
+      var c = state.cards[id];
+      if (c && c.last === today() && c.res === 'ok') n++;
+    });
+    return n;
+  }
+  function ensurePlan() {
+    var t = today();
+    if (state.plan && state.plan.d === t) return state.plan;
+    var due = [];
+    ITEMS.forEach(function (_, i) { if (isDue(i)) due.push(i); });
+    due.sort(function (a, b) {
+      return (state.cards[a].due || '').localeCompare(state.cards[b].due || '') || a - b;
+    });
+    var left = newCount();
+    var days = Math.max(1, diffDays(t, planEnd()) + 1);
+    var q = left ? Math.max(1, Math.ceil(left / days)) : 0;
+    var nw = [];
+    if (q > 0) {
+      ITEMS.forEach(function (_, i) { if (nw.length < q && isNew(i)) nw.push(i); });
+    }
+    state.plan = { d: t, due: due, nw: nw, rev: false };
+    var dr = dayRec(t);
+    dr.plan = due.length + nw.length;
+    save();
+    return state.plan;
+  }
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i];
+      a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function todayWrongIds() {
+    var out = [];
+    planIds().forEach(function (id) {
+      var c = state.cards[id];
+      if (c && c.last === today() && c.res === 'no') out.push(id);
+    });
+    return out;
+  }
+
   /* ---------- 计划序列（自适应：漏掉的天会让后面的计划自动上调） ---------- */
   function planStartDate() {
     if (!state.planStart) {
@@ -682,6 +746,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       var daysLeft = Math.max(1, diffDays(d, end) + 1);
       var quota = left > 0 ? Math.min(left, Math.max(1, Math.ceil(left / daysLeft))) : 0;
       var rec = state.daily[d] || {};
+      if (rec.plan != null) quota = rec.plan;
       out.push({ date: d, plan: quota, done: rec.done || 0, ok: rec.ok || 0, nw: rec.nw || 0 });
       if (d <= today()) left = Math.max(0, left - (rec.nw || 0));
       else left = Math.max(0, left - quota);
@@ -710,15 +775,12 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
   function buildQueue() {
     var q = [];
+    state.round = 'plan';
     if (state.mode === 'plan') {
-      var due = [], fresh = [];
-      ITEMS.forEach(function (it, i) {
-        if (!passesFilter(i)) return;
-        if (isDue(i)) due.push(i);
-        else if (isNew(i)) fresh.push(i);
+      var p = ensurePlan();
+      q = p.due.concat(p.nw).filter(function (i) {
+        return passesFilter(i) && !answeredToday(i);
       });
-      due.sort(function (a, b) { return (state.cards[a].due || '').localeCompare(state.cards[b].due || '') || a - b; });
-      q = due.concat(fresh.slice(0, newQuota()));
     } else if (state.mode === 'review') {
       ITEMS.forEach(function (it, i) { if (passesFilter(i) && isDue(i)) q.push(i); });
       q.sort(function (a, b) { return (state.cards[a].due || '').localeCompare(state.cards[b].due || '') || a - b; });
@@ -751,29 +813,32 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     }
     return ans[0] === answerOf(it);
   }
-  function record(it, correct, id) {
+  function record(it, correct, id, soft) {
     var c = card(id);
     state.hits[id] = !!correct;
     var wasNew = c.seen === 0;
     c.seen++;
     c.last = today();
-    if (correct) {
-      c.ok++; c.sk++;
-      c.st = Math.min(MASTER_ST, c.st + 1);
-      if (c.st >= MASTER_ST) { c.due = ''; }
-      else {
-        var due0 = addDays(today(), INT[Math.min(c.st - 1, INT.length - 1)]);
-        c.due = due0 > TARGET ? TARGET : due0;
+    c.res = correct ? 'ok' : 'no';
+    if (!soft) {
+      if (correct) {
+        c.ok++; c.sk++;
+        c.st = Math.min(MASTER_ST, c.st + 1);
+        if (c.st >= MASTER_ST) { c.due = ''; }
+        else {
+          var due0 = addDays(today(), INT[Math.min(c.st - 1, INT.length - 1)]);
+          c.due = due0 > TARGET ? TARGET : due0;
+        }
+      } else {
+        c.no++; c.sk = 0;
+        c.st = Math.max(0, c.st - 2);
+        c.due = addDays(today(), 1);
       }
-    } else {
-      c.no++; c.sk = 0;
-      c.st = Math.max(0, c.st - 2);
-      c.due = addDays(today(), 1);
+      var d = dayRec(today());
+      d.done++; if (correct) d.ok++;
+      if (wasNew) d.nw++;
+      state.lastDay = today();
     }
-    var d = dayRec(today());
-    d.done++; if (correct) d.ok++;
-    if (wasNew) d.nw++;
-    state.lastDay = today();
     save();
   }
 
@@ -789,11 +854,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   /* ---------- 渲染：侧栏 ---------- */
   function chName(i) { return CHS[i].replace(/^第[一二三四五六]章\s*/, '').replace(/^绪论\s*/, '绪论·'); }
   function renderRail() {
-    var dueN = dueCount(), newN = newCount(), quota = newQuota();
-    var d0 = dayRec(today());
-    if (!d0.goal) d0.goal = dueN + quota;
-    var doneToday = d0.done || 0;
-    var targetToday = d0.goal;
+    var p = ensurePlan();
+    var doneToday = planDone(), targetToday = planTotal();
     var pct = targetToday ? Math.min(100, Math.round(doneToday / targetToday * 100)) : 0;
     var dash = 2 * Math.PI * 26;
     var ell = document.getElementById('ringArc');
@@ -806,7 +868,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var masteredN = 0;
     ITEMS.forEach(function (_, i) { if (mastered(i)) masteredN++; });
     document.getElementById('todayNums').innerHTML =
-      '<div>新题 <b>' + Math.min(quota, newN) + '</b> · 复习 <b>' + dueN + '</b></div>' +
+      '<div>新题 <b>' + p.nw.length + '</b> · 复习 <b>' + p.due.length + '</b></div>' +
       '<div>掌握 <b>' + masteredN + '</b>/702 · 今日 <b>' + doneToday + '</b></div>';
 
     var streak = 0;
@@ -849,14 +911,15 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       if (b) b.classList.toggle('on', state.view === v);
     });
     var mp = document.getElementById('modePill');
-    if (mp) mp.textContent = ({ plan: '今日计划', free: '自由练习', review: '到期复习', wrong: '错题重练', fav: '我的收藏' })[state.mode] +
+    if (mp) mp.textContent = (state.round === 'consolidate' ? '当日巩固' : ({ plan: '今日任务', free: '自由练习', review: '到期复习', wrong: '错题重练', fav: '我的收藏' })[state.mode]) +
       ' · ' + (state.filterType === 'all' ? '全部题型' : TYPE[state.filterType]) +
       ' · ' + (state.filterCh === 'all' ? '全部章节' : chName(+state.filterCh));
     var w = 0; ITEMS.forEach(function (_, i) { if (isWrong(i)) w++; });
     var el = document.getElementById('wrongCnt'); if (el) el.textContent = w;
     var f = Object.keys(state.fav).filter(function (k) { return state.fav[k]; }).length;
     var fe = document.getElementById('favCnt'); if (fe) fe.textContent = f;
-    var de = document.getElementById('dueCnt'); if (de) de.textContent = dueN;
+    var de = document.getElementById('dueCnt');
+    if (de) de.textContent = p.due.filter(function (id) { return !answeredToday(id); }).length;
     var bc = document.getElementById('bankCnt'); if (bc) bc.textContent = ITEMS.length;
   }
 
@@ -870,29 +933,51 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     save();
   }
 
-  /* ---------- 渲染：本轮进度条 ---------- */
+  /* ---------- 渲染：本轮进度条（分母固定，不再跳动） ---------- */
   function renderStrip() {
-    var total = state.queue.length;
-    var answered = 0, right = 0;
-    state.queue.forEach(function (id) {
-      if (state.hits[id] != null) { answered++; if (state.hits[id]) right++; }
-    });
-    var pct = total ? Math.round(answered / total * 100) : 0;
-    document.getElementById('psCur').textContent = total ? state.idx + 1 : 0;
+    if (!state.plan) ensurePlan();
+    var label, cur, total, right, note;
+    if (state.mode === 'plan' && state.round === 'plan') {
+      label = '今日任务';
+      total = planTotal();
+      cur = planDone();
+      right = planRight();
+      note = '新题 ' + state.plan.nw.length + ' · 复习 ' + state.plan.due.length;
+    } else {
+      label = state.round === 'consolidate' ? '当日巩固' : '本轮';
+      total = state.queue.length;
+      cur = 0; right = 0;
+      state.queue.forEach(function (id) {
+        if (state.hits[id] != null) { cur++; if (state.hits[id]) right++; }
+      });
+      note = '已答 ' + cur;
+    }
+    var pct = total ? Math.round(cur / total * 100) : 0;
+    if (pct > 100) pct = 100;
+    var l = document.getElementById('psLabel');
+    if (l) l.textContent = label;
+    document.getElementById('psCur').textContent = cur;
     document.getElementById('psTotal').textContent = total;
     document.getElementById('psFill').style.width = pct + '%';
-    document.getElementById('psMeta').textContent = '已答 ' + answered + ' · 正确 ' + right + ' · ' + pct + '%';
+    document.getElementById('psMeta').textContent = note + ' · 正确 ' + right + ' · ' + pct + '%';
   }
 
   /* ---------- 渲染：题目 ---------- */
   function renderQuestion() {
     var box = document.getElementById('qbox');
     var it = item();
+    if (state.finished) {
+      box.innerHTML = doneCardHtml();
+      renderDock();
+      return;
+    }
     if (!it) {
-      box.innerHTML = '<div class="empty"><h2>这里暂时没有题</h2><p>' + emptyHint() + '</p>' +
-        '<div class="selfcheck" style="justify-content:center">' +
-        '<button class="btn primary" onclick="App.switchMode(\'free\')">进入自由练习</button>' +
-        '<button class="btn" onclick="App.view(\'bank\')">浏览全部题目</button></div></div>';
+      if (state.mode === 'plan' && state.round === 'plan' && planTotal() > 0 &&
+          planDone() >= planTotal() && !state.plan.rev) {
+        startConsolidate();
+        return;
+      }
+      box.innerHTML = doneCardHtml();
       renderDock();
       return;
     }
@@ -988,6 +1073,37 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     return '当前筛选条件下没有题目，试试切换章节或题型。';
   }
 
+  function doneCardHtml() {
+    var total = planTotal(), done = planDone(), right = planRight();
+    var acc = done ? Math.round(right / done * 100) : 0;
+    var title, desc, btns = '';
+    if (state.mode === 'plan') {
+      if (state.round === 'consolidate') {
+        title = '当日巩固完成';
+        desc = '今天学的 ' + total + ' 题已经过了一遍，答对 ' + right + ' 题（' + acc + '%）。' +
+          '没答对的题已进入错题本，明天会按 1 天间隔自动安排复习。';
+        btns += '<button class="btn" onclick="App.consolidate()">再巩固一遍</button>';
+      } else if (total && done >= total) {
+        title = '今日任务完成';
+        desc = '共 ' + total + ' 题，答对 ' + right + ' 题（' + acc + '%）。可以继续做当日巩固，或提前推进后面的新题。';
+      } else {
+        title = '当前筛选下没有待做的题';
+        desc = '今日任务还剩 ' + Math.max(0, total - done) + ' 题，切回「全部章节 / 全部题型」继续。';
+        btns += '<button class="btn primary" onclick="App.clearFilter()">恢复全部筛选</button>';
+      }
+      btns += '<button class="btn" onclick="App.switchMode(\'wrong\')">错题重练</button>';
+      btns += '<button class="btn" onclick="App.switchMode(\'free\')">提前学新题</button>';
+    } else {
+      title = '本轮完成';
+      desc = '这一轮共 ' + state.queue.length + ' 题已走完。' + emptyHint();
+      btns += '<button class="btn primary" onclick="App.switchMode(\'plan\')">回到今日任务</button>';
+      btns += '<button class="btn" onclick="App.switchMode(\'wrong\')">错题重练</button>';
+    }
+    btns += '<button class="btn ghost" onclick="App.view(\'stats\')">看统计</button>';
+    return '<div class="empty"><h2>' + title + '</h2><p>' + desc + '</p>' +
+      '<div class="selfcheck" style="justify-content:center">' + btns + '</div></div>';
+  }
+
   function bindQuestion() {
     var box = document.getElementById('qbox');
     box.querySelectorAll('[data-opt]').forEach(function (b) {
@@ -1001,7 +1117,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     box.querySelectorAll('[data-self]').forEach(function (b) {
       b.onclick = function () {
         var ok = b.getAttribute('data-self') === '1';
-        record(item(), ok, curId());
+        record(item(), ok, curId(), state.round === 'consolidate');
         state.revealed = true;
         state.submitted = true;
         renderAll();
@@ -1012,7 +1128,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
 
   function pick(key) {
     var it = item();
-    if (!it || state.submitted) return;
+    if (state.finished || !it || state.submitted) return;
     if (it.t === 'm') {
       var i = state.answer.indexOf(key);
       if (i >= 0) state.answer.splice(i, 1); else state.answer.push(key);
@@ -1022,7 +1138,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     state.answer = [key];
     state.submitted = true;
     var ok = judge(it, state.answer);
-    record(it, ok, curId());
+    record(it, ok, curId(), state.round === 'consolidate');
     renderAll();
     scheduleNext(ok);
   }
@@ -1033,7 +1149,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     if (!state.answer.length) { toast('请先选择选项'); return; }
     state.submitted = true;
     var ok = judge(it, state.answer);
-    record(it, ok, curId());
+    record(it, ok, curId(), state.round === 'consolidate');
     renderAll();
     scheduleNext(ok);
   }
@@ -1046,14 +1162,42 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       renderAll();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      toast('本轮已完成，可查看答题卡或切换模式');
+      finishRound();
     }
+  }
+
+  function finishRound() {
+    if (state.mode === 'plan' && state.round === 'plan' && planTotal() > 0 &&
+        planDone() >= planTotal() && !state.plan.rev) {
+      startConsolidate();
+      return;
+    }
+    state.finished = true;
+    renderAll();
+    toast(state.round === 'consolidate' ? '当日巩固完成' : '本轮已完成');
+  }
+
+  /* 当日巩固：把今天做过的题再走一遍，只记对错、不改复习计划 */
+  function startConsolidate(manual) {
+    var ids = planIds().filter(answeredToday);
+    if (!ids.length) { toast('今天还没有做过的题'); return; }
+    state.plan.rev = true;
+    save();
+    state.mode = 'plan';
+    state.round = 'consolidate';
+    state.queue = shuffle(ids);
+    state.idx = 0;
+    state.hits = {};
+    resetAnswer();
+    renderAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast('进入当日巩固：' + ids.length + ' 题' + (manual ? '' : '（答过）'));
   }
   function prev() {
     clearNext();
     if (state.idx > 0) { state.idx--; resetAnswer(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }
-  function resetAnswer() { state.answer = []; state.submitted = false; state.revealed = false; }
+  function resetAnswer() { state.answer = []; state.submitted = false; state.revealed = false; state.finished = false; }
   function goto(n) {
     var id = state.queue[n];
     if (id == null) return;
@@ -1070,8 +1214,16 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     });
     var hint = document.getElementById('dockHint');
     if (hint) {
-      hint.innerHTML = '第 <b>' + (total ? state.idx + 1 : 0) + '</b> 题 / 共 <b>' + total + '</b> 题　·　已答 ' + answered + ' · 正确 ' + right +
-        (state.autoNext ? '　·　自动跳题（仅答对）' + (state.autoDelay / 1000) + 's' : '');
+      if (state.mode === 'plan' && state.round === 'plan') {
+        hint.innerHTML = '第 <b>' + (total ? state.idx + 1 : 0) + '</b> / 剩余 <b>' + total + '</b> 题　·　今日已完成 <b>' +
+          planDone() + '</b> / ' + planTotal();
+      } else {
+        var done = 0;
+        state.queue.forEach(function (id) { if (state.hits[id] != null) done++; });
+        hint.innerHTML = (state.round === 'consolidate' ? '当日巩固　' : '') + '第 <b>' + (total ? state.idx + 1 : 0) +
+          '</b> 题 / 共 <b>' + total + '</b> 题　·　已答 ' + done +
+          (state.autoNext ? '　·　自动跳题（仅答对）' + (state.autoDelay / 1000) + 's' : '');
+      }
     }
     var it = item();
     var sub = document.getElementById('btnSubmit');
@@ -1087,6 +1239,15 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       var on = !!(it && state.fav[curId()]);
       fav.classList.toggle('on', on);
       fav.textContent = on ? '★ 已收藏' : '☆ 收藏';
+    }
+    if (state.finished) {
+      if (sub) sub.style.display = 'none';
+      if (st) st.style.display = 'none';
+      if (pv) pv.disabled = true;
+      if (nx) { nx.textContent = '完成'; nx.disabled = true; }
+      if (hint) hint.innerHTML = '今日任务已收尾，可从上方卡片继续巩固或提前学新题。';
+    } else if (nx) {
+      nx.disabled = false;
     }
   }
 
@@ -1534,6 +1695,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       setView('practice');
     },
     filterType: function (t) { state.filterType = t; resetQueue(); },
+    clearFilter: function () { state.filterCh = 'all'; state.filterType = 'all'; resetQueue(); },
+    consolidate: function () { startConsolidate(true); },
     toggleFav: function () {
       var id = curId(); if (id == null) return;
       state.fav[id] = !state.fav[id];

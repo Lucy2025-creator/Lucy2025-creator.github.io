@@ -796,6 +796,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
   function buildQueue() {
     var q = [];
+    var keepId = curId();          // 重建队列时尽量停在原来那道题
     state.round = 'plan';
     if (state.mode === 'plan') {
       var p = ensurePlan();
@@ -815,11 +816,17 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     state.queue = q;
     state.hits = {};
     if (!q.length) { state.idx = 0; return; }
-    if (state._restore != null) {
-      var at = q.indexOf(state._restore);
-      state.idx = at >= 0 ? at : 0;
+    var at = keepId != null ? q.indexOf(keepId) : -1;
+    if (at < 0 && state._restore != null) {
+      at = q.indexOf(state._restore);
       state._restore = null;
-    } else if (state.idx >= q.length) state.idx = 0;
+    }
+    if (at < 0 && state.mode === 'plan') {
+      for (var k = 0; k < q.length; k++) {
+        if (!answeredToday(q[k])) { at = k; break; }
+      }
+    }
+    state.idx = at >= 0 ? at : 0;
   }
   function curId() { return state.queue.length ? state.queue[state.idx] : null; }
   function item() { var id = curId(); return id == null ? null : ITEMS[id]; }
@@ -946,7 +953,6 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
 
   function resetQueue() {
     clearNext();
-    state.idx = 0;
     state._restore = null;
     buildQueue();
     resetAnswer();
@@ -1280,6 +1286,20 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     box.querySelectorAll('[data-goto]').forEach(function (b) {
       b.onclick = function () { goto(+b.getAttribute('data-goto')); closeSheet(); };
     });
+    // 打开答题卡时把当前题滚到可视区，避免看起来像"回到了第 1 题"
+    scrollSheetToCur();
+  }
+  function scrollSheetToCur() {
+    var box = document.getElementById('sheetGrid');
+    if (!box) return;
+    var cur = box.querySelector('.cur');
+    if (!cur) return;
+    var sc = box.parentElement;
+    var cr = cur.getBoundingClientRect(), pr = sc.getBoundingClientRect();
+    if (!pr.height) return;
+    if (cr.top < pr.top || cr.bottom > pr.bottom) {
+      sc.scrollTop += (cr.top - pr.top) - sc.clientHeight / 2 + cr.height / 2;
+    }
   }
 
   /* ---------- 视图：全部题目 ---------- */
@@ -1628,6 +1648,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     document.getElementById('sheet').classList.add('on');
     document.getElementById('sheetMask').classList.add('on');
     document.getElementById('rail').classList.remove('on');
+    requestAnimationFrame(scrollSheetToCur);
   }
   function closeSheet() {
     document.getElementById('sheet').classList.remove('on');
@@ -1682,7 +1703,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   window.App = {
     view: function (v) { setView(v); },
     switchMode: function (m) {
-      state.mode = m; state._restore = null; state.idx = 0;
+      state.mode = m; state._restore = null;
       buildQueue(); resetAnswer();
       setView('practice');
     },

@@ -84,6 +84,8 @@
       <div class="tabs">
         <button class="on" data-tab="products">商品</button>
         <button data-tab="codes">验证码</button>
+        <button data-tab="beta">内测码</button>
+        <button data-tab="buyers">已购用户</button>
         <button data-tab="orders">订单</button>
       </div>
 
@@ -112,6 +114,30 @@
         <div style="overflow:auto;margin-top:10px"><table id="codeTable"></table></div>
       </div>
 
+      <div id="tab-beta" style="display:none">
+        <div class="head">
+          <h2>内测码（无条件解锁，可反复使用）</h2>
+          <div class="toolbar">
+            <input id="betaCount" class="num" type="number" min="1" value="3" title="数量" />
+            <input id="betaDays" class="num" type="number" min="1" value="365" title="解锁天数" />
+            <input id="betaNote" style="width:150px" placeholder="备注，如：内测群A" title="备注" />
+            <button class="btn sm" id="btnGenBeta">生成</button>
+            <button class="btn alt sm" id="btnReloadBeta">刷新</button>
+          </div>
+        </div>
+        <div class="hint">内测码不消耗、不限设备；停用后立即失效。用于给测试同学兜底。</div>
+        <div style="overflow:auto;margin-top:10px"><table id="betaTable"></table></div>
+      </div>
+
+      <div id="tab-buyers" style="display:none">
+        <div class="head">
+          <h2>已购用户（手机号即身份，云端同步）</h2>
+          <button class="btn alt sm" id="btnReloadBuyers">刷新</button>
+        </div>
+        <div class="hint">用户在新设备上填手机号即可自助开通，这里是他们的授权状态与已用设备。</div>
+        <div style="overflow:auto;margin-top:10px"><table id="buyerTable"></table></div>
+      </div>
+
       <div id="tab-orders" style="display:none">
         <div class="head">
           <h2>订单</h2>
@@ -130,7 +156,7 @@
   var KEY_API = 'opcshop_api', KEY_TOKEN = 'opcshop_token';
   var API = (localStorage.getItem(KEY_API) || new URLSearchParams(location.search).get('api') || DEFAULT_API || '').replace(/\/$/, '');
   var token = localStorage.getItem(KEY_TOKEN) || '';
-  var products = [], codes = [], orders = [];
+  var products = [], codes = [], orders = [], beta = [], buyers = [];
   var $ = function (s) { return document.querySelector(s); };
 
   function toast(msg) { var t = $('#toast'); t.textContent = msg; t.classList.add('on'); setTimeout(function () { t.classList.remove('on'); }, 1800); }
@@ -252,12 +278,64 @@
   function loadOrders() { return api('/api/admin/orders').then(function (d) { orders = d.orders || []; renderOrders(); }); }
   $('#btnReloadOrders').onclick = function () { loadOrders().then(function () { toast('已刷新'); }); };
 
+  /* ---------- 内测码 ---------- */
+  function fmtDate(ts) { if (!ts) return '—'; var d = new Date(Number(ts)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function renderBeta() {
+    var h = '<tr><th>内测码</th><th>备注</th><th>天数</th><th>状态</th><th>使用次数</th><th>最近使用</th><th>设备数</th><th style="text-align:right">操作</th></tr>';
+    if (!beta.length) h += '<tr><td colspan="8" class="empty">还没有内测码</td></tr>';
+    beta.forEach(function (b) {
+      var st = b.active === false ? '<span class="tag off">已停用</span>' : '<span class="tag ok">可用</span>';
+      h += '<tr><td><span class="codebox">' + esc(b.code) + '</span></td>' +
+        '<td>' + esc(b.note || '') + '</td><td>' + (b.days || 365) + '</td><td>' + st + '</td>' +
+        '<td>' + (b.uses || 0) + '</td>' +
+        '<td class="hint">' + (b.lastUsedAt ? esc(b.lastUsedAt.replace('T', ' ').slice(0, 16)) : '—') + '</td>' +
+        '<td>' + ((b.devices || []).length) + '</td>' +
+        '<td style="text-align:right">' + (b.active === false ? '' : '<button class="btn danger sm" data-betavoid="' + esc(b.code) + '">停用</button>') + '</td></tr>';
+    });
+    $('#betaTable').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-betavoid]'), function (btn) {
+      btn.onclick = function () {
+        var code = btn.getAttribute('data-betavoid');
+        if (!confirm('停用内测码 ' + code + '？停用后所有设备都不再用它开通。')) return;
+        api('/api/admin/beta/void', { method: 'POST', body: JSON.stringify({ code: code }) })
+          .then(function () { return loadBeta(); }).then(function () { toast('已停用'); loadStats(); });
+      };
+    });
+  }
+  function loadBeta() { return api('/api/admin/beta').then(function (d) { beta = d.beta || []; renderBeta(); }); }
+  $('#btnReloadBeta').onclick = function () { loadBeta().then(function () { toast('已刷新'); }); };
+  $('#btnGenBeta').onclick = function () {
+    var n = +$('#betaCount').value || 1, d = +$('#betaDays').value || 365, note = $('#betaNote').value || '内测码';
+    api('/api/admin/beta', { method: 'POST', body: JSON.stringify({ count: n, days: d, note: note }) })
+      .then(function (r) { toast('已生成 ' + r.codes.length + ' 枚内测码'); loadStats(); return loadBeta(); })
+      .catch(function (e) { toast(e.message); });
+  };
+
+  /* ---------- 已购用户 ---------- */
+  function renderBuyers() {
+    var h = '<tr><th>手机号</th><th>订单数</th><th>最近套餐</th><th>到期</th><th>已用设备</th><th>累计金额</th></tr>';
+    if (!buyers.length) h += '<tr><td colspan="6" class="empty">还没有已付款用户</td></tr>';
+    buyers.forEach(function (b) {
+      var exp = Number(b.expiresAt) || 0;
+      var expired = exp && exp < Date.now();
+      h += '<tr><td class="mono">' + esc(b.phone || '（未留手机号）') + '</td>' +
+        '<td>' + b.orders + '</td><td>' + esc(b.productName || '') + '</td>' +
+        '<td><span class="tag ' + (expired ? 'off' : 'ok') + '">' + fmtDate(exp) + (expired ? ' 已过期' : '') + '</span></td>' +
+        '<td class="hint">' + esc((b.devices || []).join(', ') || '—') + '</td>' +
+        '<td>¥' + ((b.revenue || 0) / 100).toFixed(2) + '</td></tr>';
+    });
+    $('#buyerTable').innerHTML = h;
+  }
+  function loadBuyers() { return api('/api/admin/buyers').then(function (d) { buyers = d.buyers || []; renderBuyers(); }); }
+  $('#btnReloadBuyers').onclick = function () { loadBuyers().then(function () { toast('已刷新'); }); };
+
   /* ---------- 统计 ---------- */
   function loadStats() {
     api('/api/admin/stats').then(function (s) {
       $('#stats').innerHTML =
         stat(s.codes, '验证码总数') + stat(s.unused, '未使用') + stat(s.used, '已使用') +
         stat(s.orders, '订单数') + stat('¥' + (s.revenue / 100).toFixed(2), '成交额') +
+        stat(s.buyers || 0, '已购手机号') + stat(s.beta || 0, '可用内测码') +
         (s.mock ? '<div class="stat" style="grid-column:1/-1;background:#fff8e6;border-color:#ffe1a8"><b style="font-size:14px">演示模式</b><span>后端没有配置一人付 API Key，下单会直接发码、不扣款</span></div>' : '');
     }).catch(function () {});
   }
@@ -270,8 +348,12 @@
       var t = b.getAttribute('data-tab');
       $('#tab-products').style.display = t === 'products' ? '' : 'none';
       $('#tab-codes').style.display = t === 'codes' ? '' : 'none';
+      $('#tab-beta').style.display = t === 'beta' ? '' : 'none';
+      $('#tab-buyers').style.display = t === 'buyers' ? '' : 'none';
       $('#tab-orders').style.display = t === 'orders' ? '' : 'none';
       if (t === 'codes') loadCodes();
+      if (t === 'beta') loadBeta();
+      if (t === 'buyers') loadBuyers();
       if (t === 'orders') loadOrders();
     };
   });
@@ -280,7 +362,7 @@
     api('/api/admin/products').then(function (d) { products = d.products || []; renderProducts(); }).catch(function (e) {
       if (e.status === 401) { showMain(false); toast('口令失效，请重新登录'); }
     });
-    loadStats(); loadCodes(); loadOrders();
+    loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers();
   }
 
   $('#apiHint').textContent = API ? ('后端：' + API) : '后端：同源';

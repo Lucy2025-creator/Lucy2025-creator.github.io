@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>控制台 · 验证码商店</title>
+<style>
+  :root{--bg:#f6f7f9;--surface:#fff;--ink:#131618;--muted:#5f6b76;--line:#e6e9ee;--brand:#1677ff;--brand-ink:#0d5cd7;--danger:#d64545;--green:#0e9f6e}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  a{color:var(--brand);text-decoration:none}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  header{padding:22px 0 14px;display:flex;align-items:center;justify-content:space-between}
+  .logo{font-weight:700;display:flex;align-items:center;gap:10px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 4px rgba(22,119,255,.12)}
+  .ghost{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:13px;color:var(--muted);cursor:pointer}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05)}
+  .login{max-width:400px;margin:8vh auto 0;text-align:center}
+  .login h1{font-size:20px;margin:0 0 6px}
+  .login p{color:var(--muted);font-size:13.5px;margin:0 0 18px}
+  input,select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff;width:100%;color:var(--ink)}
+  input:focus,select:focus{outline:none;border-color:#b6cdf3;box-shadow:0 0 0 3px rgba(22,119,255,.12)}
+  .btn{border:0;border-radius:10px;padding:9px 16px;font-size:14px;font-weight:600;background:var(--brand);color:#fff;cursor:pointer;white-space:nowrap}
+  .btn:hover{background:var(--brand-ink)}
+  .btn.alt{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn.alt:hover{background:#f2f4f7}
+  .btn.sm{padding:6px 11px;font-size:12.5px;border-radius:8px}
+  .btn.danger{background:#fff;color:var(--danger);border:1px solid #f2d4d4}
+  .btn.danger:hover{background:#fff5f5}
+  .tabs{display:flex;gap:6px;margin:0 0 16px;border-bottom:1px solid var(--line)}
+  .tabs button{border:0;background:none;padding:10px 14px;font:inherit;font-size:14px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs button.on{color:var(--ink);font-weight:600;border-bottom-color:var(--brand)}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px}
+  @media(max-width:860px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .stat b{display:block;font-size:20px;letter-spacing:-.3px}
+  .stat span{font-size:12.5px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{text-align:left;color:var(--muted);font-weight:500;font-size:12.5px;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 6px;border-bottom:1px solid #f0f2f5;vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  td input{padding:6px 9px;border-radius:8px;font-size:13px}
+  .num{width:86px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .tag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;background:#eef2f7;color:#45566b}
+  .tag.ok{background:#e6f7f0;color:#0b7a55}
+  .tag.warn{background:#fff4e5;color:#8a5a00}
+  .tag.off{background:#f3f4f6;color:#8b95a1}
+  .row-actions{display:flex;gap:6px;justify-content:flex-end}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .head h2{font-size:15px;margin:0}
+  .hint{font-size:12.5px;color:var(--muted)}
+  .toastbar{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#131618;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:.2s;pointer-events:none;z-index:60}
+  .toastbar.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .editing{background:#fafcff}
+  .empty{padding:26px;text-align:center;color:var(--muted);font-size:13.5px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+  .codebox{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#0b2a5b;background:#f4f7fb;border:1px dashed #c8d7ee;border-radius:8px;padding:6px 9px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><span class="dot"></span> 验证码商店 · 控制台</div>
+    <div style="display:flex;gap:8px">
+      <a class="ghost" href="./index.html">前台商城</a>
+      <button class="ghost" id="btnOut">退出</button>
+    </div>
+  </header>
+
+  <div id="loginView">
+    <div class="panel login">
+      <h1>输入管理口令</h1>
+      <p>口令在后端 Worker 的 ADMIN_TOKEN 里设置</p>
+      <input id="token" type="password" placeholder="管理口令" autocomplete="current-password" />
+      <div style="margin-top:12px"><button class="btn" id="btnLogin" style="width:100%">进入控制台</button></div>
+      <p style="margin-top:14px;font-size:12px;color:#8b95a1" id="apiHint"></p>
+    </div>
+  </div>
+
+  <div id="mainView" style="display:none">
+    <div class="stats" id="stats"></div>
+    <div class="panel">
+      <div class="tabs">
+        <button class="on" data-tab="products">商品</button>
+        <button data-tab="codes">验证码</button>
+        <button data-tab="orders">订单</button>
+      </div>
+
+      <div id="tab-products">
+        <div class="head">
+          <h2>在售商品</h2>
+          <div class="toolbar">
+            <button class="btn alt sm" id="btnAdd">+ 新增商品</button>
+            <button class="btn sm" id="btnSave">保存全部</button>
+          </div>
+        </div>
+        <div class="hint">价格用「分」填写：990 = ¥9.90。SKU 填一人付控制台里的套餐 ID；留空则用默认套餐。</div>
+        <div style="overflow:auto;margin-top:10px"><table id="prodTable"></table></div>
+      </div>
+
+      <div id="tab-codes" style="display:none">
+        <div class="head">
+          <h2>验证码</h2>
+          <div class="toolbar">
+            <input id="genCount" class="num" type="number" min="1" value="5" title="数量" />
+            <input id="genDays" class="num" type="number" min="1" value="30" title="有效天数" />
+            <button class="btn sm" id="btnGen">生成</button>
+            <button class="btn alt sm" id="btnReloadCodes">刷新</button>
+          </div>
+        </div>
+        <div style="overflow:auto;margin-top:10px"><table id="codeTable"></table></div>
+      </div>
+
+      <div id="tab-orders" style="display:none">
+        <div class="head">
+          <h2>订单</h2>
+          <button class="btn alt sm" id="btnReloadOrders">刷新</button>
+        </div>
+        <div style="overflow:auto;margin-top:10px"><table id="orderTable"></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toastbar" id="toast"></div>
+
+<script>
+(function () {
+  var DEFAULT_API = "https://opccodes-shop.wulei2757678400.workers.dev";
+  var KEY_API = 'opcshop_api', KEY_TOKEN = 'opcshop_token';
+  var API = (localStorage.getItem(KEY_API) || new URLSearchParams(location.search).get('api') || DEFAULT_API || '').replace(/\/$/, '');
+  var token = localStorage.getItem(KEY_TOKEN) || '';
+  var products = [], codes = [], orders = [];
+  var $ = function (s) { return document.querySelector(s); };
+
+  function toast(msg) { var t = $('#toast'); t.textContent = msg; t.classList.add('on'); setTimeout(function () { t.classList.remove('on'); }, 1800); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function api(path, opt) {
+    if (!API && location.protocol === 'file:') return Promise.reject(new Error('请先用本地服务器打开，或配置后端地址'));
+    opt = opt || {};
+    opt.headers = Object.assign({ 'Content-Type': 'application/json', 'x-admin-token': token }, opt.headers || {});
+    return fetch((API || '') + path, opt).then(function (r) {
+      return r.json().then(function (d) { if (!r.ok) { var e = new Error(d.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return d; });
+    });
+  }
+
+  function showMain(v) {
+    $('#loginView').style.display = v ? 'none' : '';
+    $('#mainView').style.display = v ? '' : 'none';
+  }
+
+  /* ---------- 登录 ---------- */
+  $('#btnLogin').onclick = function () {
+    token = $('#token').value.trim();
+    if (!token) { toast('请输入口令'); return; }
+    api('/api/admin/login', { method: 'POST', body: '{}' }).then(function () {
+      localStorage.setItem(KEY_TOKEN, token);
+      showMain(true); boot();
+    }).catch(function (e) { toast(e.message); });
+  };
+  $('#btnOut').onclick = function () { localStorage.removeItem(KEY_TOKEN); token = ''; showMain(false); };
+
+  /* ---------- 商品 ---------- */
+  function renderProducts() {
+    var h = '<tr><th style="width:110px">名称</th><th>描述</th><th style="width:96px">价格(分)</th><th style="width:96px">展示价</th>' +
+      '<th style="width:70px">发码数</th><th style="width:70px">天数</th><th style="width:70px">角标</th><th style="width:120px">SKU</th><th style="width:60px">上架</th><th style="width:60px"></th></tr>';
+    products.forEach(function (p, i) {
+      h += '<tr data-i="' + i + '">' +
+        '<td><input data-f="name" value="' + esc(p.name) + '"></td>' +
+        '<td><input data-f="desc" value="' + esc(p.desc) + '"></td>' +
+        '<td><input data-f="price" class="num" type="number" value="' + (p.price || 0) + '"></td>' +
+        '<td><input data-f="priceText" value="' + esc(p.priceText || '') + '" placeholder="¥9.9"></td>' +
+        '<td><input data-f="codeCount" class="num" type="number" min="1" value="' + (p.codeCount || 1) + '"></td>' +
+        '<td><input data-f="days" class="num" type="number" min="1" value="' + (p.days || 30) + '"></td>' +
+        '<td><input data-f="tag" value="' + esc(p.tag || '') + '"></td>' +
+        '<td><input data-f="skuId" value="' + esc(p.skuId || '') + '" placeholder="可空"></td>' +
+        '<td style="text-align:center"><input data-f="active" type="checkbox" style="width:auto" ' + (p.active !== false ? 'checked' : '') + '></td>' +
+        '<td style="text-align:right"><button class="btn danger sm" data-del="' + i + '">删除</button></td>' +
+        '</tr>';
+    });
+    $('#prodTable').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
+      b.onclick = function () { products.splice(+b.getAttribute('data-del'), 1); renderProducts(); };
+    });
+  }
+  function collectProducts() {
+    Array.prototype.forEach.call(document.querySelectorAll('#prodTable tr[data-i]'), function (tr) {
+      var i = +tr.getAttribute('data-i'), p = products[i];
+      Array.prototype.forEach.call(tr.querySelectorAll('[data-f]'), function (inp) {
+        var f = inp.getAttribute('data-f');
+        if (f === 'active') p.active = inp.checked;
+        else if (f === 'price' || f === 'codeCount' || f === 'days') p[f] = Number(inp.value) || 0;
+        else p[f] = inp.value;
+      });
+    });
+    return products;
+  }
+  $('#btnAdd').onclick = function () {
+    products.push({ id: 'p_' + Date.now().toString(36), name: '新套餐', desc: '', price: 900, priceText: '', codeCount: 1, days: 30, tag: '', skuId: '', active: true, sort: products.length + 1 });
+    renderProducts();
+  };
+  $('#btnSave').onclick = function () {
+    api('/api/admin/products', { method: 'PUT', body: JSON.stringify({ products: collectProducts() }) })
+      .then(function (d) { products = d.products; renderProducts(); toast('已保存，前台立即生效'); loadStats(); })
+      .catch(function (e) { toast(e.message); });
+  };
+
+  /* ---------- 验证码 ---------- */
+  function renderCodes() {
+    var h = '<tr><th>验证码</th><th>来源</th><th>天数</th><th>状态</th><th>使用时间</th><th style="text-align:right">操作</th></tr>';
+    if (!codes.length) h += '<tr><td colspan="6" class="empty">还没有验证码</td></tr>';
+    codes.forEach(function (c) {
+      var st = c.voided ? '<span class="tag off">已作废</span>' : (c.used ? '<span class="tag ok">已使用</span>' : '<span class="tag warn">未使用</span>');
+      h += '<tr><td><span class="codebox">' + esc(c.code) + '</span></td>' +
+        '<td>' + esc(c.productName || c.productId) + '</td><td>' + c.days + '</td><td>' + st + '</td>' +
+        '<td class="hint">' + (c.usedAt ? esc(c.usedAt.replace('T', ' ').slice(0, 16)) : '—') + '</td>' +
+        '<td style="text-align:right">' + (c.used || c.voided ? '' : '<button class="btn danger sm" data-void="' + esc(c.code) + '">作废</button>') + '</td></tr>';
+    });
+    $('#codeTable').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-void]'), function (b) {
+      b.onclick = function () {
+        var code = b.getAttribute('data-void');
+        if (!confirm('作废 ' + code + '？')) return;
+        api('/api/admin/code/void', { method: 'POST', body: JSON.stringify({ code: code }) })
+          .then(function () { return loadCodes(); }).then(function () { toast('已作废'); });
+      };
+    });
+  }
+  function loadCodes() { return api('/api/admin/codes').then(function (d) { codes = d.codes || []; renderCodes(); }); }
+  $('#btnReloadCodes').onclick = function () { loadCodes().then(function () { toast('已刷新'); }); };
+  $('#btnGen').onclick = function () {
+    var n = +$('#genCount').value || 1, d = +$('#genDays').value || 30;
+    api('/api/admin/code', { method: 'POST', body: JSON.stringify({ count: n, days: d }) })
+      .then(function (r) { toast('已生成 ' + r.codes.length + ' 枚'); loadStats(); return loadCodes(); })
+      .catch(function (e) { toast(e.message); });
+  };
+
+  /* ---------- 订单 ---------- */
+  function renderOrders() {
+    var h = '<tr><th>订单号</th><th>商品</th><th>金额</th><th>状态</th><th>时间</th><th>验证码</th></tr>';
+    if (!orders.length) h += '<tr><td colspan="6" class="empty">还没有订单</td></tr>';
+    orders.forEach(function (o) {
+      h += '<tr><td class="mono">' + esc(o.id) + '</td><td>' + esc(o.productName) + '</td>' +
+        '<td>¥' + ((o.price || 0) / 100).toFixed(2) + '</td>' +
+        '<td><span class="tag ' + (o.status === 'ISSUED' ? 'ok' : o.status === 'PENDING' ? 'warn' : '') + '">' + esc(o.status) + '</span></td>' +
+        '<td class="hint">' + esc((o.createdAt || '').replace('T', ' ').slice(0, 16)) + '</td>' +
+        '<td class="hint">' + esc((o.codes || []).join(', ') || '—') + '</td></tr>';
+    });
+    $('#orderTable').innerHTML = h;
+  }
+  function loadOrders() { return api('/api/admin/orders').then(function (d) { orders = d.orders || []; renderOrders(); }); }
+  $('#btnReloadOrders').onclick = function () { loadOrders().then(function () { toast('已刷新'); }); };
+
+  /* ---------- 统计 ---------- */
+  function loadStats() {
+    api('/api/admin/stats').then(function (s) {
+      $('#stats').innerHTML =
+        stat(s.codes, '验证码总数') + stat(s.unused, '未使用') + stat(s.used, '已使用') +
+        stat(s.orders, '订单数') + stat('¥' + (s.revenue / 100).toFixed(2), '成交额') +
+        (s.mock ? '<div class="stat" style="grid-column:1/-1;background:#fff8e6;border-color:#ffe1a8"><b style="font-size:14px">演示模式</b><span>后端没有配置一人付 API Key，下单会直接发码、不扣款</span></div>' : '');
+    }).catch(function () {});
+  }
+  function stat(v, l) { return '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>'; }
+
+  /* ---------- tab ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.toggle('on', x === b); });
+      var t = b.getAttribute('data-tab');
+      $('#tab-products').style.display = t === 'products' ? '' : 'none';
+      $('#tab-codes').style.display = t === 'codes' ? '' : 'none';
+      $('#tab-orders').style.display = t === 'orders' ? '' : 'none';
+      if (t === 'codes') loadCodes();
+      if (t === 'orders') loadOrders();
+    };
+  });
+
+  function boot() {
+    api('/api/admin/products').then(function (d) { products = d.products || []; renderProducts(); }).catch(function (e) {
+      if (e.status === 401) { showMain(false); toast('口令失效，请重新登录'); }
+    });
+    loadStats(); loadCodes(); loadOrders();
+  }
+
+  $('#apiHint').textContent = API ? ('后端：' + API) : '后端：同源';
+  if (token) {
+    api('/api/admin/login', { method: 'POST', body: '{}' })
+      .then(function () { showMain(true); boot(); })
+      .catch(function () { showMain(false); });
+  }
+})();
+</script>
+</body>
+</html>

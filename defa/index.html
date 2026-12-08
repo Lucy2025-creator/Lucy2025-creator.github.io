@@ -170,6 +170,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .keypoints ul{margin:8px 0 0;padding-left:18px}
 .keypoints li{margin-bottom:7px;font-size:14px;line-height:1.7;color:var(--ink-2)}
 .selfcheck{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.selfhint{margin-top:10px;font-size:12.5px;color:var(--muted)}
 .btn{border:1px solid var(--line);background:var(--surface-2);border-radius:9px;padding:9px 16px;font-size:14px}
 .btn:hover{border-color:var(--green);color:var(--green)}
 .btn.primary{background:var(--green);border-color:var(--green);color:#fff}
@@ -644,7 +645,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
 
   /* ---------- 学习记录 ---------- */
   function card(id) {
-    if (!state.cards[id]) state.cards[id] = { st: 0, due: '', seen: 0, ok: 0, no: 0, sk: 0, last: '' };
+    if (!state.cards[id]) state.cards[id] = { st: 0, due: '', seen: 0, ok: 0, no: 0, sk: 0, last: '', lastLv: '' };
     return state.cards[id];
   }
   function isDue(id) {
@@ -845,10 +846,18 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var c = card(id);
     state.hits[id] = !!correct;
     var wasNew = c.seen === 0;
+    var settled = c.lastLv === today();   // 同一天已经结算过一次记忆层级
     c.seen++;
     c.last = today();
     c.res = correct ? 'ok' : 'no';
+    if (!soft && settled) {
+      // 同一天重复作答：只更新本次对错，不再升级、不改复习排期
+      toast('本题今天已结算过，重复作答不再升级');
+      save();
+      return;
+    }
     if (!soft) {
+      c.lastLv = today();
       if (correct) {
         c.ok++; c.sk++;
         c.st = Math.min(MASTER_ST, c.st + 1);
@@ -1065,7 +1074,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       if (state.revealed) {
         html += '<div class="keypoints"><div class="lab">答题要点（要点覆盖即可得分）</div><ul>' +
           (it.k || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
-          '<div class="selfcheck"><button class="btn" data-self="1">我已答出要点</button><button class="btn" data-self="0">还需再练</button></div></div>';
+          '<div class="selfcheck"><button class="btn" data-self="1">我已答出要点</button><button class="btn" data-self="0">还需再练</button></div>' +
+          '<div class="selfhint">点任一按钮即完成本题并计入今日任务；未评直接翻页按"还需再练"记录。</div></div>';
       }
     }
 
@@ -1176,6 +1186,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
 
   function next() {
     clearNext();
+    settleMaterial();
     if (state.idx + 1 < state.queue.length) {
       state.idx++;
       resetAnswer();
@@ -1193,6 +1204,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
   function prev() {
     clearNext();
+    settleMaterial();
     if (state.idx > 0) { state.idx--; resetAnswer(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }
   function resetAnswer() { state.answer = []; state.submitted = false; state.revealed = false; state.finished = false; }
@@ -1200,7 +1212,20 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var id = state.queue[n];
     if (id == null) return;
     clearNext();
+    if (n !== state.idx) settleMaterial();
     state.idx = n; resetAnswer(); renderAll();
+  }
+
+  /* 材料题没点评分就翻页：按"还需再练"计入今日任务（不改记忆层级） */
+  function settleMaterial() {
+    var it = item();
+    var id = curId();
+    if (!it || it.t !== 'e' || id == null) return;
+    if (state.submitted || answeredToday(id)) return;
+    record(it, false, id, true);
+    var c = card(id);
+    if (!c.due) c.due = addDays(today(), 1);   // 没评的题明天再来一次
+    save();
   }
 
   /* ---------- 渲染：底部 ---------- */

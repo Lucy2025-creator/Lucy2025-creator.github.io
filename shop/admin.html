@@ -413,7 +413,8 @@
         '<td class="mono">' + esc(o.id) + (o.mock ? ' <span class="tag warn">演示</span>' : '') + '</td>' +
         '<td>' + esc(bizLabel(o)) + '</td>' +
         '<td class="mono">' + esc(o.buyerId || '—') + '</td>' +
-        '<td>' + esc(o.productName) + (o.points ? ' <span class="hint">' + o.points + '点</span>' : '') + '</td>' +
+        '<td>' + esc(o.productName) + (o.points ? ' <span class="hint">' + o.points + '点</span>' : '') +
+          ((o.project || 'quiz') !== 'service' ? (o.tier === 'own' ? ' <span class="tag warn">买断</span>' : ' <span class="tag ok">订阅</span>') : '') + '</td>' +
         '<td>¥' + ((o.price || 0) / 100).toFixed(2) + '</td>' +
         '<td>' + statusTag(o.status) + '</td>' +
         '<td class="hint">' + esc((o.createdAt || '').replace('T', ' ').slice(0, 16)) + '</td>' +

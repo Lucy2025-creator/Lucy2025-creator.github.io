@@ -3,394 +3,265 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>学习台 · 验证码管理台</title>
+<title>题库运维台</title>
+<meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://miaoda.feishu.cn" crossorigin>
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap">
 <style>
   :root{
-    --bg:#F6F3EA; --surface:#FCFAF3; --ink:#16211E; --ink-2:#3F4C46; --muted:#77837C;
-    --line:#DDD8C9; --green:#1E5A47; --red:#A03A2A; --amber:#B07A22;
-    --serif:"Noto Serif SC",Songti SC,serif;
-    --sans:"Noto Sans SC",system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    --bg:#F1EFE7; --surface:#FCFAF3; --line:#DDD8C9; --ink:#16211E; --ink2:#3F4C46;
+    --muted:#77837C; --green:#1E5A47; --red:#A03A2A; --amber:#8A6A19;
+    --serif:"Noto Serif SC",Songti SC,serif; --sans:"Noto Sans SC","PingFang SC",system-ui,sans-serif;
+    --shadow:0 1px 2px rgba(22,33,30,.04),0 12px 32px rgba(22,33,30,.07);
   }
   *{box-sizing:border-box}
-  body{margin:0;background:radial-gradient(120% 100% at 15% 0,#FAF7EE 0,#F2EEE3 55%,#E9E4D6 100%);
-    color:var(--ink);font-family:var(--sans);min-height:100vh;padding:32px 20px 64px}
-  .wrap{max-width:1000px;margin:0 auto}
-  header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
-  h1{font-family:var(--serif);font-size:24px;font-weight:600;margin:0;letter-spacing:.02em}
-  .sub{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.6}
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;
-    box-shadow:0 2px 4px rgba(22,33,30,.04),0 18px 44px rgba(22,33,30,.08);padding:20px;margin-bottom:18px}
-  label{font-size:13px;color:var(--ink-2);display:block;margin-bottom:6px}
-  input[type=text],input[type=password],input[type=number],select,textarea{width:100%;padding:11px 13px;font-size:15px;border:1px solid var(--line);
-    border-radius:10px;background:#fff;color:var(--ink);outline:none;font-family:inherit}
-  textarea{min-height:70px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all;line-height:1.5}
-  select{appearance:none;cursor:pointer}
-  input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(30,90,71,.12)}
-  button{padding:11px 18px;font-size:14px;font-weight:600;border:0;border-radius:10px;cursor:pointer;
-    background:var(--green);color:#fff;font-family:inherit;transition:filter .15s}
-  button:hover{filter:brightness(1.08)}
-  button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink-2)}
-  button.danger{background:transparent;border:1px solid #E2C9C2;color:var(--red)}
-  button.small{padding:6px 11px;font-size:12px}
-  button:disabled{opacity:.55;cursor:default}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.7}
+  a{color:var(--green)}
+  .wrap{max-width:1000px;margin:0 auto;padding:28px 20px 60px}
+  header.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+  h1{font-family:var(--serif);font-size:24px;margin:0;letter-spacing:-.01em}
+  .top p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:16px}
+  .card h2{font-family:var(--serif);font-size:16px;margin:0 0 4px;font-weight:600}
+  .card .tip{color:var(--muted);font-size:12.5px;margin:0 0 14px}
   .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
-  .grow{flex:1;min-width:180px}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:18px}
-  .stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-  .stat b{display:block;font-family:var(--serif);font-size:26px;line-height:1.1;margin-top:4px}
-  .stat span{font-size:12px;color:var(--muted);letter-spacing:.08em}
-  .tabs{display:flex;gap:8px;margin:4px 0 14px;flex-wrap:wrap}
-  .tab{padding:7px 14px;font-size:13px;border-radius:999px;border:1px solid var(--line);background:transparent;
-    cursor:pointer;color:var(--ink-2)}
-  .tab.on{background:var(--green);border-color:var(--green);color:#fff}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;letter-spacing:.06em;
-    padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-  td{padding:11px 10px;border-bottom:1px solid #ECE7DA;vertical-align:middle}
-  td.code{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;font-size:14px}
-  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;white-space:nowrap}
-  .badge.free{background:#E7F0EA;color:var(--green)}
-  .badge.used{background:#F3E7E4;color:var(--red)}
-  .badge.legacy{background:#F4EEDD;color:var(--amber)}
-  .opts{display:flex;gap:6px;justify-content:flex-end}
-  .empty{padding:26px;text-align:center;color:var(--muted);font-size:14px}
-  .newbox{background:#F3F7F1;border:1px dashed #BFD5C4;border-radius:12px;padding:14px;margin-top:14px;display:none}
-  .newbox.on{display:block}
-  .newbox h3{margin:0 0 10px;font-family:var(--serif);font-size:15px;font-weight:600}
-  .newcodes{display:flex;flex-wrap:wrap;gap:8px}
-  .tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:#fff;border:1px solid var(--line);
-    border-radius:8px;padding:6px 10px;letter-spacing:.05em}
-  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#16211E;color:#fff;
-    padding:10px 18px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.25s}
-  .toast.on{opacity:1;transform:translate(-50%,0)}
-  .hint{font-size:12px;color:var(--muted);line-height:1.7;margin-top:10px}
-  .lock{display:grid;gap:12px;max-width:420px}
-  @media(max-width:640px){ td.code{font-size:12px} .opts{flex-direction:column} th:nth-child(3),td:nth-child(3){display:none} }
+  label.f{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px}
+  input,select{font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);outline:none}
+  input:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(30,90,71,.1)}
+  input.w160{width:160px} input.w220{width:220px} input.w100{width:100px}
+  button{font-family:inherit;font-size:13.5px;font-weight:600;padding:9px 15px;border-radius:10px;border:0;cursor:pointer;background:var(--green);color:#fff;transition:filter .15s}
+  button:hover{filter:brightness(1.08)}
+  button.alt{background:transparent;border:1px solid var(--line);color:var(--ink2)}
+  button.warn{background:var(--red)}
+  button:disabled{opacity:.55;cursor:default}
+  .msg{font-size:12.5px;min-height:18px;color:var(--red);margin-top:8px}
+  .msg.ok{color:var(--green)}
+  .ver{font-family:ui-monospace,Menlo,monospace;font-weight:600;color:var(--green);font-size:15px}
+  .pill{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink2);background:#fff}
+  .pill.own{color:var(--red);border-color:#E7C3BC;background:#FDF3F1}
+  .pill.sub{color:var(--green);border-color:#C6D9D1;background:#F1F7F4}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #EDEAE0;vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap}
+  td.mono,.mono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+  .log{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px}
+  .log li{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed #E9E5D9}
+  .log b{font-family:ui-monospace,Menlo,monospace;font-weight:600;color:var(--ink)}
+  .log span.t{color:var(--muted);white-space:nowrap}
+  .passbox{width:100%;min-height:74px;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.5;word-break:break-all;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px;resize:vertical}
+  .hide{display:none !important}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
+  .kv{color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
+  <header class="top">
     <div>
-      <h1>学习台 · 验证码管理台</h1>
-      <div class="sub">数学 / 英语 / 德法共用 · 一次性验证码 · 云端核销<br>每个码只允许一台设备首次使用；管理操作需要密钥。</div>
+      <h1>题库运维台</h1>
+      <p>版本推送 · 授权与设备 · 离线通行证 ｜ 商城总控在 <a href="https://lucy2025-creator.github.io/shop/admin.html">/shop/admin.html</a></p>
     </div>
-    <div><button class="ghost small" id="btn-logout">清除本机密钥</button></div>
+    <div class="row">
+      <input id="token" class="w220" type="password" placeholder="管理口令" autocomplete="off">
+      <button id="btnLogin">进入</button>
+      <button id="btnOut" class="alt hide">退出</button>
+    </div>
   </header>
 
-  <!-- ===== 视图：输入管理密钥 ===== -->
-  <section class="card" id="view-lock">
-    <label for="in-key">管理密钥</label>
-    <div class="lock">
-      <input type="password" id="in-key" placeholder="adm_…" autocomplete="off" spellcheck="false">
-      <button id="btn-unlock">连接核销服务</button>
-    </div>
-    <div class="hint">密钥只存在这台电脑的 localStorage 里，不会写进网页。忘了密钥看本地 <code>_build/admin_key.txt</code>。</div>
-  </section>
+  <div id="main" class="hide">
+    <!-- 1. 版本推送 -->
+    <section class="card">
+      <h2>题库版本推送</h2>
+      <p class="tip">线上题库打开后会查这里。用户答题时不会被打断，只在右下角提示一次，由本人决定何时更新。</p>
+      <div class="row" style="align-items:center">
+        <div>当前线上版本 <span id="curVer" class="ver">—</span></div>
+        <span id="curForce" class="pill hide">加急</span>
+        <span class="kv" id="curAt"></span>
+        <button id="btnReloadVer" class="alt">刷新</button>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <div><label class="f">版本号</label><input id="verInput" class="w220" placeholder="20261209-abcdef"></div>
+        <div style="flex:1;min-width:240px"><label class="f">更新说明</label><input id="verNote" style="width:100%" placeholder="新增 12 题 · 修正 3 处解析"></div>
+        <label style="display:flex;gap:6px;align-items:center;height:38px"><input type="checkbox" id="verForce"> 加急</label>
+        <button id="btnPushVer">推送</button>
+      </div>
+      <div class="msg" id="verMsg"></div>
+      <ul class="log" id="verLog"></ul>
+    </section>
 
-  <!-- ===== 视图：管理台 ===== -->
-  <section id="view-app" style="display:none">
-    <div class="stats">
-      <div class="stat"><span>码总量</span><b id="s-total">—</b></div>
-      <div class="stat"><span>可用</span><b id="s-free">—</b></div>
-      <div class="stat"><span>已使用</span><b id="s-used">—</b></div>
-    </div>
-
-    <div class="card">
+    <!-- 2. 授权与设备 -->
+    <section class="card">
+      <h2>买家授权与设备</h2>
+      <p class="tip">手机号即身份。买断版永久有效，时长卡按天到期；一个手机号最多 3 台设备。</p>
       <div class="row">
-        <div style="width:130px">
-          <label for="in-count">生成数量</label>
-          <input type="number" id="in-count" value="5" min="1" max="200">
-        </div>
-        <button id="btn-gen">生成新码</button>
-        <button class="ghost" id="btn-refresh">刷新状态</button>
-        <div class="grow">
-          <label for="in-search">搜索码</label>
-          <input type="text" id="in-search" placeholder="输入码片段，如 N75K">
-        </div>
+        <div><label class="f">手机号</label><input id="phone" class="w160" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></div>
+        <button id="btnQuery">查询</button>
+        <button id="btnResetPin" class="alt" disabled>重置找回口令</button>
+        <button id="btnUnbind" class="warn" disabled>解绑全部设备</button>
       </div>
-      <div class="newbox" id="newbox">
-        <h3>刚生成的码（关掉就找不回来了，先复制）</h3>
-        <div class="newcodes" id="newcodes"></div>
-        <div class="row" style="margin-top:12px">
-          <button class="small" id="btn-copy-new">复制全部</button>
-          <button class="small ghost" id="btn-dl-new">下载 txt</button>
-        </div>
-      </div>
-    </div>
+      <div class="msg" id="userMsg"></div>
+      <div id="userBox"></div>
+    </section>
 
-    <div class="card">
-      <div class="row" style="align-items:flex-end">
-        <div style="flex:1;min-width:200px">
-          <label style="font-family:var(--serif);font-size:16px;color:var(--ink)">离线通行证 · 给网络打不开校验服务的同学</label>
-          <div class="hint" style="margin-top:4px">同学在门禁页点「网络受限？」看到本机设备码，发给你；你在这里签发，他粘回去即可离线进入。</div>
-        </div>
-      </div>
-      <div class="row" style="margin-top:12px">
-        <div style="width:190px">
-          <label for="in-dev">学生设备码</label>
-          <input type="text" id="in-dev" placeholder="AB12-CD34" spellcheck="false" style="text-transform:uppercase">
-        </div>
-        <div style="width:130px">
-          <label for="in-days">有效期</label>
-          <select id="in-days">
-            <option value="30">30 天</option>
-            <option value="90">90 天</option>
-            <option value="0">永久有效</option>
+    <!-- 3. 离线通行证 -->
+    <section class="card">
+      <h2>签离线通行证</h2>
+      <p class="tip">买家网络打不开校验服务时用。通行证绑定设备码、由后端私钥签名，换设备无效。</p>
+      <div class="row">
+        <div><label class="f">设备码</label><input id="dev" class="w160" placeholder="XXXX-XXXX"></div>
+        <div><label class="f">档位</label>
+          <select id="tier">
+            <option value="sub">时长卡（按天）</option>
+            <option value="own">买断（永久）</option>
           </select>
         </div>
-        <button id="btn-sign">签发通行证</button>
+        <div><label class="f">天数</label><input id="days" class="w100" type="number" min="1" value="30"></div>
+        <button id="btnSign">签发</button>
+        <button id="btnCopyPass" class="alt" disabled>复制</button>
       </div>
-      <div class="newbox" id="passbox">
-        <h3>通行证（整串发给同学，他粘贴到门禁页）</h3>
-        <textarea id="out-pass" readonly></textarea>
-        <div class="row" style="margin-top:10px">
-          <button class="small" id="btn-copy-pass">复制通行证</button>
-        </div>
-      </div>
-    </div>
+      <textarea id="passOut" class="passbox" readonly placeholder="签发后显示在这里"></textarea>
+      <div class="msg" id="signMsg"></div>
+    </section>
+  </div>
 
-    <div class="card">
-      <div class="tabs" id="tabs">
-        <div class="tab on" data-f="all">全部</div>
-        <div class="tab" data-f="free">可用</div>
-        <div class="tab" data-f="used">已使用</div>
-        <div class="tab" data-f="legacy">内联老码</div>
-      </div>
-      <table>
-        <thead><tr><th>验证码</th><th>状态</th><th>使用时间</th><th style="text-align:right">操作</th></tr></thead>
-        <tbody id="tbody"></tbody>
-      </table>
-      <div class="empty" id="empty" style="display:none">没有匹配的码</div>
-      <div class="hint">删除会同时抹掉使用记录：可用码删掉就作废；已使用的码删掉后那个码还能再用一次（等于重置）。</div>
-    </div>
-  </section>
+  <footer>仅店主使用 · 口令错误会直接拒绝</footer>
 </div>
-<div class="toast" id="toast"></div>
 
 <script>
 (function () {
-  var API = 'https://defa-gate.wulei2757678400.workers.dev/admin';
-  var KEY_STORE = 'dfquiz_admin_key';
-  var state = { key: '', rows: [], filter: 'all', q: '', newCodes: [] };
-
+  var API = 'https://opccodes-shop.wulei2757678400.workers.dev';
+  var KTOK = 'dfq_ops_token';
   var $ = function (s) { return document.querySelector(s); };
+  var token = localStorage.getItem(KTOK) || '';
+  var lastPass = '';
 
-  function toast(msg) {
-    var t = $('#toast'); t.textContent = msg; t.classList.add('on');
-    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, 2200);
+  function msg(el, text, ok) {
+    var n = $(el); n.textContent = text || ''; n.className = 'msg' + (ok ? ' ok' : '');
   }
-  function fmt(code) {
-    var n = String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
-    if (!/^DF/.test(n) || n.indexOf('内联') !== -1) return code;
-    var tail = n.slice(2), parts = [];
-    for (var i = 0; i < tail.length; i += 4) parts.push(tail.slice(i, i + 4));
-    return 'DF-' + parts.join('-');
-  }
-  function dt(iso) {
-    if (!iso || iso === 1) return '—';
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '—';
-    var p = function (n) { return (n < 10 ? '0' : '') + n; };
-    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-  }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function post(body) {
-    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 20000) : null;
-    return fetch(API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-key': state.key },
-      body: JSON.stringify(body),
-      signal: ctl ? ctl.signal : undefined
-    }).then(function (r) {
-      return r.json().then(function (j) {
-        if (r.status === 401) throw new Error('管理密钥不正确');
-        if (!j.ok) throw new Error(j.msg || '操作失败');
-        return j;
+  function api(path, opt) {
+    opt = opt || {};
+    opt.headers = Object.assign({ 'Content-Type': 'application/json', 'x-admin-token': token }, opt.headers || {});
+    return fetch(API + path, opt).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok) { var e = new Error(d.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+        return d;
       });
-    }).then(function (j) {
-      if (timer) clearTimeout(timer);
-      return j;
-    }, function (err) {
-      if (timer) clearTimeout(timer);
-      if (err && err.name === 'AbortError') throw new Error('连不上核销服务（20 秒超时），换个网络再试');
-      throw err;
     });
   }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(t) { return t ? String(t).replace('T', ' ').slice(0, 16) : '—'; }
+  function day(ts) { if (!ts) return '永久'; var d = new Date(Number(ts)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
-  function render() {
-    var rows = state.rows.filter(function (r) {
-      if (state.filter === 'free' && (r.usedAt || r.legacy)) return false;
-      if (state.filter === 'used' && !r.usedAt) return false;
-      if (state.filter === 'legacy' && !r.legacy) return false;
-      return true;
-    });
-    if (state.q) {
-      var q = state.q.toUpperCase().replace(/[^0-9A-Z]/g, '');
-      rows = rows.filter(function (r) {
-        var c = String(r.code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
-        return c.indexOf(q) !== -1 || (r.hash || '').indexOf(q.toLowerCase()) !== -1;
+  function showMain(v) {
+    $('#main').classList.toggle('hide', !v);
+    $('#btnOut').classList.toggle('hide', !v);
+  }
+
+  $('#btnLogin').onclick = function () {
+    token = $('#token').value.trim();
+    if (!token) { return; }
+    api('/api/admin/login', { method: 'POST', body: '{}' }).then(function () {
+      localStorage.setItem(KTOK, token);
+      showMain(true); $('#token').value = ''; boot();
+    }).catch(function (e) { alert('口令不对：' + e.message); });
+  };
+  $('#btnOut').onclick = function () { localStorage.removeItem(KTOK); token = ''; showMain(false); };
+
+  /* ---- 版本 ---- */
+  function loadVer() {
+    api('/api/admin/quiz/version').then(function (d) {
+      var m = d.meta || {};
+      $('#curVer').textContent = m.version || '未登记';
+      $('#curAt').textContent = m.at ? '上次 ' + fmt(m.at) : '';
+      $('#curForce').classList.toggle('hide', !m.force);
+      if (m.version) $('#verInput').value = m.version;
+      if (m.note) $('#verNote').value = m.note;
+      $('#verForce').checked = !!m.force;
+      return api('/api/admin/quiz/log');
+    }).then(function (d) {
+      var log = d.log || [];
+      $('#verLog').innerHTML = log.map(function (x) {
+        return '<li><b>' + esc(x.version) + '</b><span class="t">' + fmt(x.at) + '</span>' +
+          (x.force ? '<span class="pill own">加急</span>' : '') +
+          '<span>' + esc(x.note || '') + '</span></li>';
+      }).join('') || '<li class="kv">还没有推送记录</li>';
+    }).catch(function (e) { msg('#verMsg', e.message); });
+  }
+  $('#btnReloadVer').onclick = loadVer;
+  $('#btnPushVer').onclick = function () {
+    var v = $('#verInput').value.trim();
+    if (!v) { msg('#verMsg', '版本号不能为空'); return; }
+    api('/api/admin/quiz/version', { method: 'POST', body: JSON.stringify({ version: v, note: $('#verNote').value.trim(), force: $('#verForce').checked }) })
+      .then(function () { msg('#verMsg', '已推送，打开着旧版页面的买家会看到提示', true); loadVer(); })
+      .catch(function (e) { msg('#verMsg', e.message); });
+  };
+
+  /* ---- 授权 ---- */
+  var curPhone = '';
+  function loadUser() {
+    var p = $('#phone').value.replace(/\D/g, '');
+    if (p.length !== 11) { msg('#userMsg', '填 11 位手机号'); return; }
+    curPhone = p;
+    api('/api/admin/quiz/user?phone=' + p).then(function (d) {
+      msg('#userMsg', '');
+      $('#btnResetPin').disabled = false; $('#btnUnbind').disabled = false;
+      var rows = d.rows || [];
+      var h = '<div class="kv" style="margin-top:10px">找回口令：<b class="mono" style="color:var(--green)">' + esc(d.pin) + '</b>　设备 ' + (d.devices || []).length + ' / ' + d.maxDevices + '</div>';
+      h += '<table><tr><th>订单</th><th>商品</th><th>档位</th><th>金额</th><th>到期</th><th>设备</th><th>时间</th></tr>';
+      if (!rows.length) h += '<tr><td colspan="7" class="kv">这个手机号还没有付款订单</td></tr>';
+      rows.forEach(function (o) {
+        h += '<tr><td class="mono">' + esc(o.id) + '</td><td>' + esc(o.productName) + '</td>' +
+          '<td><span class="pill ' + (o.tier === 'own' ? 'own' : 'sub') + '">' + (o.tier === 'own' ? '买断' : '订阅') + '</span></td>' +
+          '<td>¥' + ((o.price || 0) / 100).toFixed(2) + '</td>' +
+          '<td>' + (o.tier === 'own' ? '永久' : day(o.expiresAt)) + '</td>' +
+          '<td class="mono">' + esc((o.devices || []).join(' ')) + '</td>' +
+          '<td class="kv">' + fmt(o.paidAt) + '</td></tr>';
       });
-    }
-    // 可用在前
-    rows.sort(function (a, b) { return (a.usedAt ? 1 : 0) - (b.usedAt ? 1 : 0); });
-
-    var tb = $('#tbody');
-    tb.innerHTML = rows.map(function (r) {
-      var badge = r.legacy
-        ? '<span class="badge legacy">内联码</span>'
-        : (r.usedAt ? '<span class="badge used">已使用</span>' : '<span class="badge free">可用</span>');
-      var del = r.legacy ? '' : '<button class="small danger" data-del="' + esc(r.key) + '" data-hash="' + esc(r.hash) + '">删除</button>';
-      return '<tr>' +
-        '<td class="code">' + esc(fmt(r.code)) + '</td>' +
-        '<td>' + badge + '</td>' +
-        '<td style="color:var(--muted);font-size:12px">' + dt(r.usedAt) + '</td>' +
-        '<td><div class="opts">' +
-        '<button class="small ghost" data-copy="' + esc(fmt(r.code)) + '">复制</button>' + del +
-        '</div></td></tr>';
-    }).join('');
-    $('#empty').style.display = rows.length ? 'none' : 'block';
-
-    var free = 0, used = 0;
-    state.rows.forEach(function (r) { if (r.usedAt) used++; else free++; });
-    $('#s-total').textContent = state.rows.length;
-    $('#s-free').textContent = free;
-    $('#s-used').textContent = used;
+      h += '</table>';
+      $('#userBox').innerHTML = h;
+    }).catch(function (e) { msg('#userMsg', e.message); $('#userBox').innerHTML = ''; });
   }
+  $('#btnQuery').onclick = loadUser;
+  $('#btnResetPin').onclick = function () {
+    if (!curPhone || !confirm('重置 ' + curPhone + ' 的找回口令？旧口令立即失效')) return;
+    api('/api/admin/buyer/pin', { method: 'POST', body: JSON.stringify({ phone: curPhone }) })
+      .then(function (d) { msg('#userMsg', '新口令：' + d.pin, true); loadUser(); })
+      .catch(function (e) { msg('#userMsg', e.message); });
+  };
+  $('#btnUnbind').onclick = function () {
+    if (!curPhone || !confirm('解绑 ' + curPhone + ' 名下全部设备？（买家可用手机号+口令重新绑定）')) return;
+    api('/api/admin/buyer/unbind', { method: 'POST', body: JSON.stringify({ phone: curPhone }) })
+      .then(function (d) { msg('#userMsg', '已解绑 ' + d.cleared + ' 单的设备', true); loadUser(); })
+      .catch(function (e) { msg('#userMsg', e.message); });
+  };
 
-  function load() {
-    return post({ action: 'list' }).then(function (j) {
-      state.rows = j.rows || [];
-      render();
-    });
+  /* ---- 签通行证 ---- */
+  $('#btnSign').onclick = function () {
+    var dev = $('#dev').value.trim().toUpperCase();
+    var tier = $('#tier').value;
+    var days = Number($('#days').value) || 30;
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(dev)) { msg('#signMsg', '设备码格式应为 XXXX-XXXX'); return; }
+    api('/api/admin/pass/sign', { method: 'POST', body: JSON.stringify({ device: dev, tier: tier, days: days }) })
+      .then(function (d) {
+        lastPass = d.pass;
+        $('#passOut').value = d.pass;
+        $('#btnCopyPass').disabled = false;
+        msg('#signMsg', d.tier === 'own' ? '已签发买断版通行证（永久），让买家在自己的 /defa/lock/ 页面粘贴' : '已签发 ' + d.days + ' 天通行证（到期 ' + day(d.expiresAt) + '）', true);
+      })
+      .catch(function (e) { msg('#signMsg', e.message); });
+  };
+  $('#btnCopyPass').onclick = function () {
+    if (!lastPass) return;
+    navigator.clipboard.writeText(lastPass).then(function () { msg('#signMsg', '已复制', true); });
+  };
+
+  function boot() { loadVer(); }
+  if (token) {
+    api('/api/admin/login', { method: 'POST', body: '{}' }).then(function () { showMain(true); boot(); })
+      .catch(function () { showMain(false); });
+  } else {
+    showMain(false);
   }
-
-  function unlock(key) {
-    if (!key) { toast('请输入管理密钥'); return; }
-    state.key = key;
-    $('#btn-unlock').disabled = true;
-    post({ action: 'list' }).then(function (j) {
-      localStorage.setItem(KEY_STORE, key);
-      state.rows = j.rows || [];
-      $('#view-lock').style.display = 'none';
-      $('#view-app').style.display = '';
-      render();
-      toast('已连接，共 ' + state.rows.length + ' 个码');
-    }).catch(function (e) {
-      toast(e.message || '连接失败');
-      state.key = '';
-    }).then(function () { $('#btn-unlock').disabled = false; });
-  }
-
-  $('#btn-unlock').addEventListener('click', function () { unlock($('#in-key').value.trim()); });
-  $('#in-key').addEventListener('keydown', function (e) { if (e.key === 'Enter') unlock($('#in-key').value.trim()); });
-  $('#btn-logout').addEventListener('click', function () {
-    localStorage.removeItem(KEY_STORE); state.key = ''; state.rows = [];
-    $('#view-app').style.display = 'none'; $('#view-lock').style.display = ''; $('#in-key').value = '';
-    toast('已清除本机密钥');
-  });
-
-  $('#btn-refresh').addEventListener('click', function () {
-    load().then(function () { toast('已刷新'); }).catch(function (e) { toast(e.message); });
-  });
-
-  $('#btn-gen').addEventListener('click', function () {
-    var n = parseInt($('#in-count').value, 10) || 5;
-    if (n < 1 || n > 200) { toast('数量范围 1–200'); return; }
-    $('#btn-gen').disabled = true;
-    post({ action: 'gen', count: n }).then(function (j) {
-      state.newCodes = (j.codes || []).map(fmt);
-      var box = $('#newbox');
-      box.classList.add('on');
-      $('#newcodes').innerHTML = state.newCodes.map(function (c) { return '<span class="tag">' + esc(c) + '</span>'; }).join('');
-      toast('已生成 ' + state.newCodes.length + ' 个码');
-      return load();
-    }).catch(function (e) { toast(e.message); })
-      .then(function () { $('#btn-gen').disabled = false; });
-  });
-
-  $('#btn-sign').addEventListener('click', function () {
-    var dev = $('#in-dev').value.trim();
-    var days = parseInt($('#in-days').value, 10);
-    if (!dev) { toast('先填学生的设备码'); return; }
-    $('#btn-sign').disabled = true;
-    post({ action: 'sign', dev: dev, days: isNaN(days) ? 0 : days }).then(function (j) {
-      $('#out-pass').value = j.pass;
-      $('#passbox').classList.add('on');
-      toast('已签发，复制给他就行');
-    }).catch(function (e) {
-      toast(e.message);
-      $('#out-pass').value = '签发失败：' + e.message;
-      $('#passbox').classList.add('on');
-    })
-      .then(function () { $('#btn-sign').disabled = false; });
-  });
-
-  $('#in-dev').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); $('#btn-sign').click(); }
-  });
-
-  $('#btn-copy-pass').addEventListener('click', function () {
-    if (!$('#out-pass').value) { toast('还没签发'); return; }
-    copyText($('#out-pass').value);
-  });
-
-  function copyText(txt) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(txt).then(function () { toast('已复制'); }, function () { toast('复制失败，请手动选中'); });
-    }
-    var ta = document.createElement('textarea');
-    ta.value = txt; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); toast('已复制'); } catch (e) { toast('复制失败'); }
-    document.body.removeChild(ta);
-  }
-
-  $('#btn-copy-new').addEventListener('click', function () {
-    if (!state.newCodes.length) { toast('还没有新生成的码'); return; }
-    copyText(state.newCodes.join('\n'));
-  });
-
-  $('#btn-dl-new').addEventListener('click', function () {
-    if (!state.newCodes.length) { toast('还没有新生成的码'); return; }
-    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
-    var name = '学习台验证码_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '.txt';
-    var blob = new Blob(['# 学习台 · 数学/英语/德法｜一次性验证码\n# 每个码只允许一台设备首次使用\n\n' + state.newCodes.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name; a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
-    toast('已下载 ' + name);
-  });
-
-  $('#in-search').addEventListener('input', function (e) { state.q = e.target.value.trim(); render(); });
-
-  $('#tabs').addEventListener('click', function (e) {
-    var t = e.target.closest('.tab'); if (!t) return;
-    state.filter = t.dataset.f;
-    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('on', x === t); });
-    render();
-  });
-
-  $('#tbody').addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.copy) { copyText(b.dataset.copy); return; }
-    if (b.dataset.del !== undefined) {
-      if (!confirm('删除后该码立即作废（若已使用，删除等于重置一次）。继续？')) return;
-      post({ action: 'del', key: b.dataset.del, hash: b.dataset.hash }).then(function () {
-        toast('已删除'); return load();
-      }).catch(function (err) { toast(err.message); });
-    }
-  });
-
-  var saved = localStorage.getItem(KEY_STORE);
-  if (saved) { unlock(saved); }
 })();
 </script>
 </body>

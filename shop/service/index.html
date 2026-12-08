@@ -195,7 +195,7 @@ async function loadCatalog() {
     grid.innerHTML = (catalog.options || []).map((o) => `
       <div class="card">
         <h3>${o.name}</h3>
-        <div class="desc">${o.desc || (catalog.name + ' · ' + (o.unit || '点数'))}</div>
+        <div class="desc">按点数计价，办好一单扣一次，扣点记录在云端</div>
         <div class="price">¥${o.priceYuan}<small>/ ${o.points} 点</small></div>
         <div class="meta">约 ${(o.priceYuan / Math.max(1, o.points) * 100).toFixed(1)} 分 / 点 · 点数长期有效</div>
         <button class="btn" data-sku="${o.skuId}" data-name="${o.name}">支付宝购买</button>

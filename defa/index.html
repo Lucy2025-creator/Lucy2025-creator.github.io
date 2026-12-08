@@ -347,6 +347,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .chapters .mini{flex-basis:100%}
 </style>
 <meta name="robots" content="noindex,nofollow">
+<meta name="quiz-version" content="20261209-cd1d1b">
 </head>
 <body><script>try{var _t=JSON.parse(localStorage.getItem("dfquiz_gate_v1"));if(_t&&_t.h&&(_t.o||!_t.e||Date.now()<=_t.e)){}else{document.body.classList.add("gate-lock")}}catch(e){document.body.classList.add("gate-lock")}</script>
 <div class="app">
@@ -2209,5 +2210,103 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
 })();
 
 /* __GATE_END__ */</script>
+<script>/* __UPDATE_BEGIN__ */
+/* 题库「推送制」更新提示：只提示，不自动刷新，不打断当前作答 */
+(function () {
+  var API = 'https://opccodes-shop.wulei2757678400.workers.dev';
+  var SKIP = 'dfquiz_upd_skip';
+  var boxId = 'dfq-upd-box';
+
+  function localVersion() {
+    var m = document.querySelector('meta[name="quiz-version"]');
+    return m ? (m.getAttribute('content') || '') : '';
+  }
+
+  function hide() {
+    var b = document.getElementById(boxId);
+    if (b && b.parentNode) b.parentNode.removeChild(b);
+  }
+
+  function show(v, note, force) {
+    if (!document.body || document.getElementById(boxId)) return;
+    var box = document.createElement('div');
+    box.id = boxId;
+    box.setAttribute('style', [
+      'position:fixed', 'right:18px', 'bottom:18px', 'z-index:2147483000',
+      'max-width:320px', 'background:#FCFAF3', 'color:#16211E',
+      'border:1px solid #DDD8C9', 'border-radius:14px',
+      'box-shadow:0 12px 32px rgba(22,33,30,.18)', 'padding:14px 16px',
+      'font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif',
+      'font-size:13px', 'line-height:1.65'
+    ].join(';'));
+
+    var title = document.createElement('div');
+    title.textContent = force ? '题库已更新（建议现在更新）' : '题库有新版本';
+    title.setAttribute('style', 'font-weight:700;font-size:14px;margin-bottom:4px');
+    box.appendChild(title);
+
+    if (note) {
+      var p = document.createElement('div');
+      p.textContent = note;
+      p.setAttribute('style', 'color:#3F4C46;margin-bottom:10px;white-space:pre-wrap');
+      box.appendChild(p);
+    }
+
+    var ver = document.createElement('div');
+    ver.textContent = '当前 ' + (localVersion() || '未知') + ' → 新版 ' + v;
+    ver.setAttribute('style', 'color:#77837C;font-size:12px;margin-bottom:10px');
+    box.appendChild(ver);
+
+    var row = document.createElement('div');
+    row.setAttribute('style', 'display:flex;gap:8px;justify-content:flex-end');
+
+    var later = document.createElement('button');
+    later.type = 'button';
+    later.textContent = '稍后';
+    later.setAttribute('style', 'border:1px solid #DDD8C9;background:transparent;border-radius:9px;padding:6px 12px;cursor:pointer;color:#3F4C46');
+    later.onclick = function () {
+      try { sessionStorage.setItem(SKIP, v); } catch (e) {}
+      hide();
+    };
+
+    var now = document.createElement('button');
+    now.type = 'button';
+    now.textContent = force ? '立即更新' : '更新到新版';
+    now.setAttribute('style', 'border:0;background:' + (force ? '#A03A2A' : '#1E5A47') + ';color:#FCFAF3;border-radius:9px;padding:6px 12px;cursor:pointer;font-weight:600');
+    now.onclick = function () {
+      var u = location.pathname + '?v=' + encodeURIComponent(v);
+      if (location.search) u = location.pathname + '?v=' + encodeURIComponent(v);
+      location.replace(u);
+    };
+
+    row.appendChild(later);
+    row.appendChild(now);
+    box.appendChild(row);
+    document.body.appendChild(box);
+  }
+
+  function check() {
+    var local = localVersion();
+    fetch(API + '/api/quiz/version', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.version) return;
+        if (d.version === local) return;
+        var skipped = '';
+        try { skipped = sessionStorage.getItem(SKIP) || ''; } catch (e) {}
+        if (!d.force && skipped === d.version) return;
+        show(d.version, d.note, d.force);
+      })
+      .catch(function () {});
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(check, 800); });
+  } else {
+    setTimeout(check, 800);
+  }
+  setInterval(check, 600000);
+})();
+/* __UPDATE_END__ */</script>
 </body>
 </html>

@@ -284,6 +284,16 @@
 
   mask.addEventListener('click', function (e) { if (e.target === mask) closeModal(); });
   loadProducts();
+
+  // 从支付宝回跳：/?order=xxx 自动查单并弹码
+  (function () {
+    var oid = new URLSearchParams(location.search).get('order');
+    if (!oid) return;
+    openModal('正在确认支付结果', '正在向支付网关查询订单…');
+    mBody.innerHTML = '<p><span class="spin"></span>请稍候</p>';
+    poll(oid);
+    history.replaceState(null, '', location.pathname);
+  })();
 })();
 </script>
 </body>

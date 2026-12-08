@@ -55,6 +55,20 @@
   .btn[disabled]{opacity:.55;cursor:not-allowed}
   .btn.alt{background:#fff;color:var(--ink);border:1px solid var(--line)}
   .btn.alt:hover{background:#f2f4f7}
+  .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500}
+  /* 本设备激活 */
+  .activate{margin:26px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+  .activate h2{font-size:15px;margin:0 0 12px}
+  .actrow{display:flex;gap:10px;flex-wrap:wrap}
+  .actrow input{
+    flex:1;min-width:200px;border:1px solid var(--line);border-radius:11px;padding:11px 14px;font-size:14.5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:1px;outline:none;
+  }
+  .actrow input:focus{border-color:#9cc0ff;box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+  .activate .note{margin-top:10px}
+  .act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-radius:12px;padding:11px 14px;margin:14px 0;font-size:13.5px;background:#f4f7fb;color:var(--muted)}
+  .act.ok{background:#eefaf2;border:1px solid #bfe8cf;color:#12653c}
+  .act.bad{background:#fff6f5;border:1px solid #f6d3cf;color:#a3312a}
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:34px 0 10px}
   @media(max-width:820px){.steps{grid-template-columns:1fr}}
   .step{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
@@ -100,11 +114,11 @@
 
   <section class="hero">
     <h1>买一枚验证码，解锁整套题库</h1>
-    <p class="sub">702 道题 · 艾宾浩斯复习 · 错题本 · 学习日历。支付宝付款后验证码立刻发放，一码一人，不重复使用。</p>
+    <p class="sub">702 道题 · 艾宾浩斯复习 · 错题本 · 学习日历。支付宝付款后自动为当前设备开通，不用记码、不用输码。</p>
     <div class="pills">
       <span class="pill">支付宝担保交易</span>
-      <span class="pill">付款即发码</span>
-      <span class="pill">一码一用</span>
+      <span class="pill">付款即开通</span>
+      <span class="pill">一码一设备</span>
     </div>
   </section>
 
@@ -115,14 +129,23 @@
   <section class="steps">
     <div class="step"><b>1 · 选套餐</b><span>按解锁时长分档，价格由店主在控制台配置</span></div>
     <div class="step"><b>2 · 支付宝付款</b><span>跳转支付宝收银台，付完自动回到本页</span></div>
-    <div class="step"><b>3 · 拿码进站</b><span>复制验证码，回到题库输入即可使用</span></div>
+    <div class="step"><b>3 · 付款即进站</b><span>付完自动为本设备开通，点一下直接进题库</span></div>
+  </section>
+
+  <section class="activate">
+    <h2>已经买过码？在这台设备直接开通</h2>
+    <div class="actrow">
+      <input id="inpCode" placeholder="DF-XXXX-XXXX-XXXX" autocomplete="off">
+      <button class="btn" id="btnAct">激活本设备</button>
+    </div>
+    <p class="note">本机设备码 <b id="devCode">—</b> · 激活后本浏览器打开题库即可进入，不用每次输码</p>
   </section>
 
   <section class="faq">
     <h2>常见问题</h2>
-    <details><summary>付款后没看到验证码怎么办？</summary>点击「我的验证码」或刷新页面，系统会重新查询订单；仍未到账可把支付截图发给店主。</details>
-    <details><summary>验证码可以给别人用吗？</summary>可以转赠，但一枚码只能激活一次，兑换后即作废。</details>
-    <details><summary>换电脑还能用吗？</summary>能。验证码对应的是解锁时长，不绑定设备。</details>
+    <details><summary>付款后页面会自动开通吗？</summary>会。付款成功回到本站，系统会自动为这台设备签发通行证，并在页面顶部给出「立即进入题库」按钮。</details>
+    <details><summary>换设备 / 换浏览器怎么办？</summary>通行证绑定的是单台设备的浏览器。新设备打开本站「已经买过码」一栏，输入同一枚码即可开通；一枚码只激活一台设备。</details>
+    <details><summary>验证码可以给别人用吗？</summary>可以转赠，但一枚码只能激活一次，激活后即作废。</details>
   </section>
 
   <footer>
@@ -152,6 +175,26 @@
   var $ = function (s) { return document.querySelector(s); };
   var mask = $('#mask'), mTitle = $('#mTitle'), mSub = $('#mSub'), mBody = $('#mBody');
   var pollTimer = null;
+
+  /* ---- 与题库门禁共用同一套 localStorage（同源）---- */
+  var DEV_KEY = 'dfquiz_dev_v1', TOK_KEY = 'dfquiz_gate_v1', ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  function deviceCode() {
+    try {
+      var d = JSON.parse(localStorage.getItem(DEV_KEY));
+      if (d && String(d).replace(/[^0-9A-Za-z]/g, '').length === 8) return d;
+    } catch (e) {}
+    var s = '';
+    for (var i = 0; i < 8; i++) s += ALPHA.charAt(Math.floor(Math.random() * ALPHA.length));
+    var v = s.slice(0, 4) + '-' + s.slice(4);
+    try { localStorage.setItem(DEV_KEY, JSON.stringify(v)); } catch (e) {}
+    return v;
+  }
+  function normDev(s) { return String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
+  function saveToken(exp) {
+    try { localStorage.setItem(TOK_KEY, JSON.stringify({ h: 'offline-' + normDev(deviceCode()), o: 0, at: Date.now(), e: Number(exp) || (Date.now() + 30 * 86400000) })); return true; } catch (e) { return false; }
+  }
+  function fmtDay(ts) { var d = new Date(Number(ts)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function gotoQuiz() { location.href = '/defa/'; }
 
   function openModal(t, s) { mTitle.textContent = t; mSub.textContent = s || ''; mBody.innerHTML = ''; mask.classList.add('on'); }
   function closeModal() { mask.classList.remove('on'); if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
@@ -205,7 +248,7 @@
     api('/api/order', { method: 'POST', body: JSON.stringify({ productId: pid, buyerId: buyer }) })
       .then(function (d) {
         var o = d.order;
-        if (o.codes && o.codes.length) { showCodes(o.codes); return; }
+        if (o.codes && o.codes.length) { showCodes(o.codes, o.id); return; }
         if (o.payUrl) {
           mTitle.textContent = '正在跳转支付宝';
           mSub.textContent = '付款完成后会自动回到这里';
@@ -233,7 +276,7 @@
       api('/api/order?id=' + encodeURIComponent(id) + '&buyer=' + encodeURIComponent(buyer))
         .then(function (d) {
           var o = d.order;
-          if (o.codes && o.codes.length) { showCodes(o.codes); return; }
+          if (o.codes && o.codes.length) { showCodes(o.codes, o.id); return; }
           mTitle.textContent = '等待付款确认';
           mSub.textContent = '支付宝已付款的话，一般 5~10 秒内自动发放验证码';
           mBody.innerHTML = '<p><span class="spin"></span>正在查询订单 ' + o.id + '（第 ' + (tries + 1) + ' 次）</p>';
@@ -243,19 +286,49 @@
     }, 3000);
   }
 
-  function showCodes(codes) {
+  function showCodes(codes, oid) {
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-    mTitle.textContent = '支付成功，验证码已发放';
-    mSub.textContent = '一枚码只能激活一次，请妥善保存';
-    mBody.innerHTML = codes.map(function (c) { return '<div class="code">' + c + '</div>'; }).join('') +
-      '<div class="row"><button class="btn" id="btnCopyAll">复制验证码</button><button class="btn alt" onclick="document.getElementById(\'mask\').classList.remove(\'on\')">完成</button></div>' +
-      '<div class="note">回到题库首页，把这枚码填进激活框即可。</div>';
+    mTitle.textContent = '支付成功';
+    mSub.textContent = '正在为这台设备开通…';
+    mBody.innerHTML = '<div class="act" id="actBox"><span class="spin"></span>正在签发本设备通行证…</div>' +
+      '<div class="note">下面这枚码是备用凭据，换设备时用得上，建议保存。</div>' +
+      codes.map(function (c) { return '<div class="code">' + c + '</div>'; }).join('') +
+      '<div class="row"><button class="btn alt" id="btnCopyAll">复制验证码</button>' +
+      '<button class="btn ghost" onclick="document.getElementById(\'mask\').classList.remove(\'on\')">关闭</button></div>';
     var saved = JSON.parse(localStorage.getItem('opcshop_codes') || '[]');
     codes.forEach(function (c) { if (saved.indexOf(c) < 0) saved.push(c); });
     localStorage.setItem('opcshop_codes', JSON.stringify(saved));
     $('#btnCopyAll').onclick = function () {
       navigator.clipboard.writeText(codes.join('\n')).then(function () { $('#btnCopyAll').textContent = '已复制 ✓'; });
     };
+    if (!oid) { actFail('没拿到订单号，请到「我的验证码」里用码激活本设备'); return; }
+    api('/api/pass', { method: 'POST', body: JSON.stringify({ orderId: oid, device: deviceCode() }) })
+      .then(function (d) {
+        if (!saveToken(d.expiresAt)) return actFail('浏览器禁止写入本地存储');
+        actOK(d.expiresAt);
+      })
+      .catch(function (e) { actFail(e.message); });
+  }
+
+  function actOK(exp) {
+    mSub.textContent = '本设备已开通，到期 ' + fmtDay(exp);
+    var box = document.getElementById('actBox');
+    if (!box) return;
+    box.className = 'act ok';
+    box.innerHTML = '✓ 这台设备已开通，有效期至 <b>' + fmtDay(exp) + '</b>';
+    var row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<button class="btn" id="goQuiz">立即进入题库</button>';
+    box.insertAdjacentElement('afterend', row);
+    $('#goQuiz').onclick = gotoQuiz;
+  }
+
+  function actFail(msg) {
+    var box = document.getElementById('actBox');
+    mSub.textContent = '可以用下面的码手动激活';
+    if (!box) return;
+    box.className = 'act bad';
+    box.innerHTML = '自动开通没成功（' + esc(msg || '未知原因') + '），把上面的码贴到「已经买过码」框里也能开通。';
   }
 
   $('#btnMine').onclick = function () {
@@ -267,7 +340,8 @@
     }
     openModal('我的验证码', '共 ' + codes.length + ' 枚，来自本设备的历史购买');
     mBody.innerHTML = codes.map(function (c) { return '<div class="code">' + c + '</div>'; }).join('') +
-      '<div class="row"><button class="btn" id="btnCopyAll2">复制全部</button></div>';
+      '<div class="row"><button class="btn" id="btnCopyAll2">复制全部</button></div>' +
+      '<div class="note">要在这台设备开通，把码贴到页面下方「已经买过码」框里点激活即可。</div>';
     $('#btnCopyAll2').onclick = function () {
       navigator.clipboard.writeText(codes.join('\n')).then(function () { $('#btnCopyAll2').textContent = '已复制 ✓'; });
     };
@@ -283,6 +357,36 @@
   };
 
   mask.addEventListener('click', function (e) { if (e.target === mask) closeModal(); });
+
+  /* ---- 「已经买过码」在本设备开通 ---- */
+  var devEl = $('#devCode');
+  if (devEl) devEl.textContent = deviceCode();
+  var btnAct = $('#btnAct');
+  if (btnAct) btnAct.onclick = function () {
+    var code = ($('#inpCode').value || '').trim().toUpperCase();
+    if (!code) { $('#inpCode').focus(); return; }
+    btnAct.disabled = true; btnAct.textContent = '激活中…';
+    api('/api/activate', { method: 'POST', body: JSON.stringify({ code: code, device: deviceCode(), buyerId: buyer }) })
+      .then(function (d) {
+        if (!saveToken(d.expiresAt)) throw new Error('浏览器禁止写入本地存储');
+        btnAct.textContent = '已激活 ✓';
+        var row = document.createElement('div');
+        row.className = 'act ok';
+        row.innerHTML = '✓ 本设备已开通「' + esc(d.productName || '题库') + '」，有效期至 <b>' + fmtDay(d.expiresAt) + '</b>';
+        var go = document.createElement('button');
+        go.className = 'btn'; go.textContent = '立即进入题库'; go.onclick = gotoQuiz;
+        row.appendChild(go);
+        btnAct.parentElement.insertAdjacentElement('afterend', row);
+      })
+      .catch(function (e) {
+        btnAct.disabled = false; btnAct.textContent = '激活本设备';
+        var row = document.createElement('div');
+        row.className = 'act bad';
+        row.textContent = '激活失败：' + (e.message || '未知错误');
+        btnAct.parentElement.insertAdjacentElement('afterend', row);
+      });
+  };
+
   loadProducts();
 
   // 从支付宝回跳：/?order=xxx 自动查单并弹码

@@ -540,11 +540,17 @@ textarea.code{font-family:Consolas,"Courier New",monospace;min-height:140px;font
   box-shadow:var(--shadow);margin-bottom:16px}
 .card h3{font-family:var(--serif);font-size:15.5px;margin-bottom:12px;display:flex;gap:8px;align-items:center}
 .card h3::before{content:"";width:4px;height:15px;border-radius:2px;background:var(--accent)}
-.chbar{display:grid;grid-template-columns:158px 1fr 96px;gap:10px;align-items:center;margin-bottom:8px;font-size:12.5px}
+.chbar{display:grid;grid-template-columns:150px 1fr 122px;gap:10px;align-items:center;margin-bottom:9px;font-size:12.5px}
 .chbar .nm{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chbar .tr{height:8px;border-radius:5px;background:#EDE8D9;overflow:hidden}
-.chbar .tr i{display:block;height:100%;background:var(--accent);border-radius:5px}
-.chbar .vv{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:11.5px;white-space:nowrap}
+.chbar .tr{position:relative;height:9px;border-radius:5px;background:#EDE8D9;overflow:hidden}
+.chbar .tr i{position:absolute;left:0;top:0;height:100%;border-radius:5px}
+.chbar .tr i.d{background:#BBD3C3}
+.chbar .tr i.m{background:var(--accent)}
+.chbar .vv{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:10.5px;line-height:1.45}
+.chbar .vv b{color:var(--txt);font-weight:600}
+.chbar .vv em{font-style:normal;color:var(--accent);font-weight:600}
+.chbar-legend{display:flex;gap:16px;font-size:11.5px;color:var(--muted);margin:-4px 0 12px}
+.chbar-legend i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px;vertical-align:-1px}
 .spark{display:flex;gap:6px;align-items:flex-end;height:96px;padding-top:6px}
 .spark .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;height:100%}
 .spark .b i{display:block;width:100%;max-width:34px;background:var(--accent-soft);border-radius:4px 4px 0 0;min-height:3px}
@@ -566,7 +572,10 @@ textarea.code{font-family:Consolas,"Courier New",monospace;min-height:140px;font
   .stat-cards{grid-template-columns:repeat(2,1fr)}
   .top-badge{display:none}
   .wrap{padding:0 14px}
-  .chbar{grid-template-columns:110px 1fr 60px}
+  .chbar{grid-template-columns:1fr auto;gap:3px 10px}
+  .chbar .nm{grid-column:1/-1}
+  .chbar .tr{grid-column:1/2}
+  .chbar .vv{grid-column:2/3;font-size:10px;line-height:1.35}
   .cal-grid,.cal-dow{gap:5px}
   .cal-cell{padding:4px;border-radius:7px}
   .cal-cell .n{font-size:12px}
@@ -687,7 +696,7 @@ textarea.code{font-family:Consolas,"Courier New",monospace;min-height:140px;font
       <div class="cfg-row">
         <button class="btn btn-primary" onclick="generatePaper()">随机生成试卷</button>
         <button class="btn btn-ghost" onclick="resetPaper()">清空重做</button>
-        <span class="tip" id="genTip"></span>
+        <span class="tip" id="genTip">组卷会读取本地学习记忆，优先抽没做过的题</span>
       </div>
     </div>
 
@@ -777,7 +786,7 @@ textarea.code{font-family:Consolas,"Courier New",monospace;min-height:140px;font
     <div class="page-head">
       <div>
         <h2>学习统计</h2>
-        <p class="page-sub">按真实作答记录统计：学过多少、掌握多少、各章薄弱点在哪。</p>
+        <p class="page-sub">按真实作答记录统计：做过多少题（占题库比例）、掌握多少、各章还差多少。</p>
       </div>
       <div class="tools-row">
         <button class="btn btn-ghost btn-sm" onclick="exportStudy()">导出学习记录</button>
@@ -788,7 +797,9 @@ textarea.code{font-family:Consolas,"Courier New",monospace;min-height:140px;font
       </div>
     </div>
     <div class="stat-cards" id="statCards"></div>
-    <div class="card"><h3>各章掌握度</h3><div id="chBars"></div></div>
+    <div class="card"><h3>各章题量覆盖与掌握</h3>
+      <div class="chbar-legend"><span><i style="background:#BBD3C3"></i>做过（浅绿）</span><span><i style="background:#1E5A47"></i>已掌握（深绿，连对 3 次）</span></div>
+      <div id="chBars"></div></div>
     <div class="card"><h3>最近 14 天</h3><div class="spark" id="spark"></div></div>
     <div class="card"><h3>错题本状态</h3><div id="bookStat" class="dash-nums"></div></div>
   </div>
@@ -1889,6 +1900,19 @@ function $(s,r){return (r||document).querySelector(s);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function norm(s){return (s||"").toString().toLowerCase().replace(/[\s，。、,.;:：！!？?（）()【】"'“”‘’]/g,"");}
 function shuffle(arr){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+/* 组卷偏向：优先没做过的题 → 做错过/刚学过 → 已掌握；同档内随机 */
+function freshRank(q){
+  const p = PROG[q.id];
+  if(!p) return 0;                 // 从未做过，最优先
+  if(p.lvl >= 3) return 3;         // 已掌握，最后
+  if(!p.lvl) return 1;             // 做过但最近答错
+  return 2;                        // 做过、还没连对 3 次
+}
+function biasOrder(list){
+  const b = [[],[],[],[]];
+  list.forEach(q=>b[freshRank(q)].push(q));
+  return shuffle(b[0]).concat(shuffle(b[1]), shuffle(b[2]), shuffle(b[3]));
+}
 /* 整卷与逐题共用同一套题号：按 单选→填空→简答→编程 归组，组内保持随机结果 */
 function sortPaper(arr){
   const g = {choice:[],fill:[],short:[],code:[]};
@@ -1977,7 +2001,7 @@ function renderDash(){
     <div>连续打卡<b>${streakDays()} 天</b></div>
     <div>到期复习<b>${due}</b></div>
     <div>已掌握<b>${mastered}</b></div>
-    <div>学过<b>${learned} / ${DATA.questions.length}</b></div>`;
+    <div>做过<b>${learned} / ${DATA.questions.length}</b></div>`;
   updateTopBadge();
 }
 
@@ -2064,23 +2088,27 @@ function calPick(k){
 function renderStat(){
   const ids = Object.keys(PROG).map(Number);
   const learned = ids.length, mastered = ids.filter(isMastered).length;
+  const cover = Math.round(learned / DATA.questions.length * 100);
   let n = 0, ok = 0;
   ids.forEach(id=>{ n += PROG[id].n||0; ok += PROG[id].ok||0; });
   const acc = n ? Math.round(ok/n*100) : 0;
   const days = Object.keys(DAYS).filter(k=>dayStat(k).n>0).length;
   if($("#statCards")) $("#statCards").innerHTML = `
-    <div class="scard"><b style="color:var(--accent)">${learned}</b><span>学过的题 / ${DATA.questions.length}</span></div>
-    <div class="scard"><b style="color:var(--accent)">${mastered}</b><span>已掌握（连对 3 次）</span></div>
+    <div class="scard"><b style="color:var(--accent)">${learned}</b><span>做过的题 / ${DATA.questions.length} · 覆盖 ${cover}%</span></div>
+    <div class="scard"><b style="color:var(--accent)">${mastered}</b><span>已掌握（连对 3 次）· 占做过 ${learned?Math.round(mastered/learned*100):0}%</span></div>
     <div class="scard"><b>${acc}%</b><span>累计正确率（${n} 次作答）</span></div>
     <div class="scard"><b>${days}</b><span>有学习记录的天数</span></div>`;
 
   const rows = DATA.meta.map(m=>{
     const qs = DATA.questions.filter(q=>q.ch===m.id);
+    const done = qs.filter(q=>PROG[q.id]).length;
     const ms = qs.filter(q=>isMastered(q.id)).length;
-    const pc = qs.length ? Math.round(ms/qs.length*100) : 0;
+    const pd = qs.length ? Math.round(done/qs.length*100) : 0;
+    const pm = qs.length ? Math.round(ms/qs.length*100) : 0;
     const nm = m.name.replace(/^人工智能/, "");
     return `<div class="chbar"><span class="nm" title="${esc(m.name)}">${m.id}. ${esc(nm)}</span>
-      <span class="tr"><i style="width:${pc}%"></i></span><span class="vv">${ms}/${qs.length} · ${pc}%</span></div>`;
+      <span class="tr"><i class="d" style="width:${pd}%"></i><i class="m" style="width:${pm}%"></i></span>
+      <span class="vv">做过 <b>${done}</b>/${qs.length} · ${pd}%<br>掌握 <em>${ms}</em> · ${pm}%</span></div>`;
   }).join("");
   if($("#chBars")) $("#chBars").innerHTML = rows;
 
@@ -2518,10 +2546,10 @@ function generatePaper(){
       TYPE_ORDER.forEach(t=>{
         const want = m[t]||0;
         if(!want) return;
-        let got = take(shuffle(pool.filter(q=>q.ch===m.id && q.type===t)), want);
+        let got = take(biasOrder(pool.filter(q=>q.ch===m.id && q.type===t)), want);
         if(got.length < want){
           const allowed = typeChs(t);
-          const more = take(shuffle(pool.filter(q=>q.type===t && allowed.has(q.ch))), want-got.length);
+          const more = take(biasOrder(pool.filter(q=>q.type===t && allowed.has(q.ch))), want-got.length);
           if(more.length){
             got = got.concat(more);
             warns.push(`${m.name}${TYPE_LABEL[t]}同源题较多，已用同题型章节补 ${more.length} 题`);
@@ -2539,11 +2567,11 @@ function generatePaper(){
       const easy = base.filter(q=>q.lv==="easy");
       return easy.length ? easy : base;
     })();
-    const oneCode = take(shuffle(codePick), 1);
+    const oneCode = take(biasOrder(codePick), 1);
     chosen = chosen.concat(oneCode);
     if(!oneCode.length) warns.push("编程题不足");
     const shortPool = pool.filter(q=>q.type==="short" && SHORT_CH.includes(q.ch));
-    const oneShort = take(shuffle(shortPool), 1);
+    const oneShort = take(biasOrder(shortPool), 1);
     chosen = chosen.concat(oneShort);
     if(!oneShort.length) warns.push("简答题不足");
   }else{
@@ -2558,13 +2586,16 @@ function generatePaper(){
         const f = src.filter(q=>allow.includes(q.ch));
         if(f.length) src = f;
       }
-      const got = take(shuffle(src), counts[t]);
+      const got = take(biasOrder(src), counts[t]);
       chosen = chosen.concat(got);
       if(got.length<counts[t]) warns.push(`${TYPE_LABEL[t]}不足（需${counts[t]}，得${got.length}）`);
     });
   }
   paper = sortPaper(chosen);
-  $("#genTip").textContent = warns.length ? ("提示："+warns.join("；")) : "";
+  const unseen = chosen.filter(q=>!PROG[q.id]).length;
+  $("#genTip").textContent = warns.length ? ("提示："+warns.join("；"))
+    : (unseen ? `本卷 ${chosen.length} 题，其中 ${unseen} 题没做过（已优先抽未做过的题）`
+              : `本卷 ${chosen.length} 题都已做过，已按「做错过的 → 已掌握」优先抽取`);
   $("#summaryTitle").textContent = "得分报告";
   renderPaper();
   $("#paperToolbar").classList.remove("hidden");

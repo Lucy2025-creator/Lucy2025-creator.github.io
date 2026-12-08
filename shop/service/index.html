@@ -100,6 +100,8 @@
     <div class="bar">
       <div class="logo"><span class="dot"></span> 校园事务帮办 · 自助下单</div>
       <div style="display:flex;gap:8px">
+        <a class="ghost" href="../progress/en.html">EN 进度</a>
+        <a class="ghost" href="../progress/report.html">实验报告进度</a>
         <a class="ghost" href="../">题库商城</a>
         <a class="ghost" href="../admin.html">控制台</a>
       </div>
@@ -167,6 +169,7 @@
       <button class="btn" id="btnClose">关闭</button>
     </div>
     <div class="note" id="mOrder"></div>
+    <div class="note" id="mJob" style="display:none"></div>
   </div>
 </div>
 
@@ -290,6 +293,12 @@ function onPaid() {
   $('#mState').innerHTML = '<span class="ok">已到账 +' + pts + ' 点</span>，点数已记到 ' + (currentOrder.buyerId || getPhone());
   $('#mTitle').textContent = '付款成功';
   $('#mSub').textContent = '点数已同步到云端，可直接下单帮办。';
+  var kind = /EN/i.test(currentOrder.productName || '') ? 'en' : (/实验报告/.test(currentOrder.productName || '') ? 'report' : '');
+  if (kind) {
+    var link = document.getElementById('mJob');
+    link.style.display = '';
+    link.innerHTML = '这单可以看进度：<a href="../progress/' + kind + '.html?order=' + encodeURIComponent(currentOrder.id) + '&phone=' + encodeURIComponent(currentOrder.buyerId || getPhone()) + '" target="_blank">打开进度页</a>';
+  }
   queryAccess(true);
 }
 

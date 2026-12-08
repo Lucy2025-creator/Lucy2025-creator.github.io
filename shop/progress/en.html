@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EN 套餐 · 进度查询</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --surface:#fff; --ink:#131618; --muted:#5f6b76;
+    --line:#e6e9ee; --brand:#1677ff; --brand-ink:#0d5cd7; --green:#0e9f6e; --orange:#f08c3a;
+    --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--brand);text-decoration:none}
+  .wrap{max-width:760px;margin:0 auto;padding:0 18px}
+  header{padding:22px 0 6px}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 4px rgba(240,140,58,.15)}
+  .ghost{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:7px 14px;font-size:13px}
+  .ghost:hover{color:var(--ink);border-color:#d3d9e2}
+  h1{font-size:26px;line-height:1.3;margin:22px 0 8px;letter-spacing:-.3px}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:14px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);margin-bottom:16px}
+  .idrow{display:flex;gap:10px;flex-wrap:wrap}
+  .idrow input{
+    flex:1;min-width:170px;border:1px solid var(--line);border-radius:11px;padding:11px 14px;font-size:14.5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.5px;outline:none;
+  }
+  .idrow input:focus{border-color:#9cc0ff;box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+  .btn{border:0;border-radius:11px;padding:11px 16px;font-size:14.5px;font-weight:600;cursor:pointer;background:var(--brand);color:#fff}
+  .btn:hover{background:var(--brand-ink)}
+  .btn[disabled]{opacity:.55;cursor:not-allowed}
+  .note{font-size:12.5px;color:#8b95a1;margin-top:10px}
+  .err{color:#a3312a;font-size:13.5px;margin-top:10px}
+  .result{display:none}
+  .result.on{display:block}
+  .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .head h2{font-size:18px;margin:0}
+  .pill{font-size:12px;padding:3px 10px;border-radius:999px;background:#eaf2ff;color:#31527a}
+  .pill.ok{background:#e8f8ef;color:#0b6b47}
+  .bar-wrap{height:12px;border-radius:999px;background:#eef1f6;overflow:hidden;margin:16px 0 8px}
+  .bar-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#3b8cff,#1677ff);transition:width .6s ease}
+  .pct{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+  .pct b{font-size:22px;color:var(--ink);letter-spacing:-.5px}
+  .steps{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+  .step{display:flex;gap:12px;padding:9px 0;position:relative}
+  .step .b{width:22px;flex:0 0 22px;display:flex;justify-content:center}
+  .step .b i{width:12px;height:12px;border-radius:50%;background:#dfe4ec;display:block;margin-top:5px}
+  .step.done .b i{background:var(--green)}
+  .step.cur .b i{background:var(--brand);box-shadow:0 0 0 4px rgba(22,119,255,.15)}
+  .step .t{flex:1}
+  .step .t b{font-size:14px;font-weight:600}
+  .step.done .t b,.step.cur .t b{color:var(--ink)}
+  .step:not(.done):not(.cur) .t b{color:#9aa4b1;font-weight:500}
+  .step .t span{display:block;font-size:12.5px;color:#8b95a1}
+  .stepnote{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .msgbox{margin-top:16px;background:#f4f7fb;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px;color:#3c4a5a;white-space:pre-wrap}
+  .msgbox:empty{display:none}
+  .foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;color:#8b95a1;margin:18px 0 40px}
+  .switch{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .switch a{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:#fff}
+  .switch a.on{background:var(--ink);border-color:var(--ink);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="bar">
+      <div class="logo"><span class="dot"></span> 校园事务帮办 · 进度中心</div>
+      <div style="display:flex;gap:8px">
+        <a class="ghost" href="../service/">去下单</a>
+        <a class="ghost" href="./report.html">实验报告进度</a>
+      </div>
+    </div>
+  </header>
+
+  <h1>EN 套餐进度</h1>
+  <p class="sub">支持「EN 整本」和「EN 某单元」两个套餐。输入下单时的订单号和手机号即可查看，不用登录。</p>
+
+  <div class="switch">
+    <a class="on" href="./en.html">EN 套餐</a>
+    <a href="./report.html">实验报告</a>
+  </div>
+
+  <section class="panel">
+    <div class="idrow">
+      <input id="order" placeholder="订单号，如 S2W6V6W3O5K5N2X" autocomplete="off" />
+      <input id="phone" inputmode="numeric" maxlength="11" placeholder="下单手机号" autocomplete="off" />
+      <button class="btn" id="btnQuery">查进度</button>
+    </div>
+    <div class="note">订单号在付款成功页和支付宝账单备注里都能看到；手机号必须和下单时一致。</div>
+    <div class="err" id="err"></div>
+  </section>
+
+  <section class="panel result" id="result">
+    <div class="head">
+      <div>
+        <h2 id="rTitle">—</h2>
+        <div class="note" style="margin-top:2px" id="rMeta">—</div>
+      </div>
+      <span class="pill ok" id="rStage">进行中</span>
+    </div>
+
+    <div class="bar-wrap"><div class="bar-fill" id="rBar"></div></div>
+    <div class="pct"><span id="rStageText">—</span><span><b id="rPct">0</b>%</span></div>
+
+    <div class="steps" id="rSteps"></div>
+    <div class="msgbox" id="rNote"></div>
+  </section>
+
+  <div class="foot">
+    <span>进度由店主在控制台更新，刷新页面即可看到最新状态</span>
+    <span id="ftTime"></span>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API = 'https://opccodes-shop.wulei2757678400.workers.dev';
+  var KIND = 'en';
+  var $ = function (s) { return document.querySelector(s); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(t) { if (!t) return ''; var d = new Date(t); if (isNaN(d)) return t; return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  function render(job) {
+    $('#result').classList.add('on');
+    $('#rTitle').textContent = job.title || job.productName;
+    $('#rMeta').textContent = '订单 ' + job.orderId + ' · ' + job.phone + ' · 更新于 ' + fmt(job.updatedAt || '');
+    var pct = Math.max(0, Math.min(100, Number(job.percent) || 0));
+    $('#rBar').style.width = pct + '%';
+    $('#rPct').textContent = pct;
+    var stages = job.stages || [];
+    var cur = Number(job.stage) || 0;
+    $('#rStageText').textContent = (stages[cur] && stages[cur].label) || '处理中';
+    $('#rStage').textContent = pct >= 100 ? '已完成' : '进行中';
+    $('#rStage').className = 'pill ' + (pct >= 100 ? 'ok' : '');
+
+    var h = '';
+    stages.forEach(function (s, i) {
+      var cls = pct >= 100 ? 'done' : (i < cur ? 'done' : (i === cur ? 'cur' : ''));
+      h += '<div class="step ' + cls + '"><div class="b"><i></i></div><div class="t"><b>' + esc(s.label) + '</b>' +
+        (s.at ? '<span>' + fmt(s.at) + '</span>' : '<span>待开始</span>') +
+        (s.note ? '<div class="stepnote">' + esc(s.note) + '</div>' : '') + '</div></div>';
+    });
+    $('#rSteps').innerHTML = h;
+    $('#rNote').textContent = job.note || '';
+    $('#ftTime').textContent = '最后更新 ' + fmt(job.updatedAt || '');
+    $('#err').textContent = '';
+  }
+
+  function query() {
+    var order = ($('#order').value || '').trim().toUpperCase();
+    var phone = ($('#phone').value || '').replace(/\D/g, '');
+    if (!order) { $('#order').focus(); return; }
+    if (!/^1[3-9]\d{9}$/.test(phone)) { $('#phone').focus(); $('#err').textContent = '手机号要填 11 位'; return; }
+    var btn = $('#btnQuery'); btn.disabled = true; btn.textContent = '查询中…';
+    $('#err').textContent = '';
+    fetch(API + '/api/jobs?order=' + encodeURIComponent(order) + '&phone=' + phone + '&kind=' + KIND)
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+      .then(function (d) {
+        render(d.job);
+        try { localStorage.setItem('svc_order_' + KIND, order); localStorage.setItem('svc_phone_lookup', phone); } catch (e) {}
+      })
+      .catch(function (e) { $('#result').classList.remove('on'); $('#err').textContent = e.message; })
+      .then(function () { btn.disabled = false; btn.textContent = '查进度'; });
+  }
+
+  $('#btnQuery').onclick = query;
+  $('#phone').addEventListener('keydown', function (e) { if (e.key === 'Enter') query(); });
+  $('#order').addEventListener('keydown', function (e) { if (e.key === 'Enter') query(); });
+
+  var u = new URLSearchParams(location.search);
+  if (u.get('order')) $('#order').value = u.get('order');
+  if (u.get('phone')) $('#phone').value = u.get('phone');
+  try {
+    if (!$('#order').value) $('#order').value = localStorage.getItem('svc_order_' + KIND) || '';
+    if (!$('#phone').value) $('#phone').value = localStorage.getItem('svc_phone_lookup') || '';
+  } catch (e) {}
+  if (u.get('order') && u.get('phone')) query();
+})();
+</script>
+</body>
+</html>

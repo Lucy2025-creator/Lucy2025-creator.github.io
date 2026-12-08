@@ -35,6 +35,7 @@
   .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   .stat b{display:block;font-size:20px;letter-spacing:-.3px}
   .stat span{font-size:12.5px;color:var(--muted)}
+  .toolbar .btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   table{width:100%;border-collapse:collapse;font-size:13.5px}
   th{text-align:left;color:var(--muted);font-weight:500;font-size:12.5px;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
   td{padding:10px 6px;border-bottom:1px solid #f0f2f5;vertical-align:middle}
@@ -148,9 +149,16 @@
 
       <div id="tab-orders" style="display:none">
         <div class="head">
-          <h2>订单</h2>
-          <button class="btn alt sm" id="btnReloadOrders">刷新</button>
+          <h2>用户订单（含进度）</h2>
+          <div class="toolbar">
+            <button class="btn alt sm on" data-ofilter="all">全部</button>
+            <button class="btn alt sm" data-ofilter="quiz">题库</button>
+            <button class="btn alt sm" data-ofilter="service">代办</button>
+            <button class="btn alt sm" data-ofilter="todo">待建工单</button>
+            <button class="btn alt sm" id="btnReloadOrders">刷新</button>
+          </div>
         </div>
+        <div class="hint">只有「已付款」的代办订单（EN 整本 / EN 某单元 / 实验报告单份 / 实验报告打包）能建工单。建好后点「更新进度」，用户就能在自己的进度页看到。</div>
         <div style="overflow:auto;margin-top:10px"><table id="orderTable"></table></div>
       </div>
 
@@ -321,21 +329,117 @@
       .catch(function (e) { toast(e.message); });
   };
 
-  /* ---------- 订单 ---------- */
+  /* ---------- 订单（含进度） ---------- */
+  var JOB_STAGES = { en: [], report: [] }, orderFilter = 'all';
+  function bizLabel(o) {
+    if (o.kind === 'en') return '代办 · EN';
+    if (o.kind === 'report') return '代办 · 实验报告';
+    if (o.project === 'service') return '代办 · 其他';
+    return '题库 · 时长卡';
+  }
+  function statusTag(st) {
+    if (st === 'ISSUED') return '<span class="tag ok">已发码</span>';
+    if (st === 'PAID') return '<span class="tag ok">已付款</span>';
+    if (st === 'PENDING') return '<span class="tag warn">待付款</span>';
+    return '<span class="tag">' + esc(st) + '</span>';
+  }
+  function progressCell(o) {
+    if (o.job) {
+      var p = Math.max(0, Math.min(100, Number(o.job.percent) || 0));
+      return '<div style="min-width:120px">' +
+        '<div style="height:7px;border-radius:999px;background:#eef1f6;overflow:hidden"><div style="height:100%;width:' + p + '%;background:linear-gradient(90deg,#3b8cff,#1677ff)"></div></div>' +
+        '<div class="hint" style="margin-top:3px">' + (o.job.stageLabel || '') + ' · ' + p + '%</div></div>';
+    }
+    if (o.purchasable) return '<span class="hint">未建工单</span>';
+    return '<span class="hint">—</span>';
+  }
   function renderOrders() {
-    var h = '<tr><th>订单号</th><th>商品</th><th>金额</th><th>状态</th><th>时间</th><th>验证码</th></tr>';
-    if (!orders.length) h += '<tr><td colspan="6" class="empty">还没有订单</td></tr>';
-    orders.forEach(function (o) {
-      h += '<tr><td class="mono">' + esc(o.id) + '</td><td>' + esc(o.productName) + '</td>' +
+    var list = orders.filter(function (o) {
+      if (orderFilter === 'quiz') return (o.project || 'quiz') !== 'service';
+      if (orderFilter === 'service') return o.project === 'service';
+      if (orderFilter === 'todo') return o.purchasable && !o.job;
+      return true;
+    });
+    var h = '<tr><th>订单号</th><th>业务</th><th>手机号</th><th>商品</th><th>金额</th><th>状态</th><th>时间</th><th>进度</th><th style="text-align:right">操作</th></tr>';
+    if (!list.length) h += '<tr><td colspan="9" class="empty">没有符合条件的订单</td></tr>';
+    list.forEach(function (o, idx) {
+      h += '<tr>' +
+        '<td class="mono">' + esc(o.id) + (o.mock ? ' <span class="tag warn">演示</span>' : '') + '</td>' +
+        '<td>' + esc(bizLabel(o)) + '</td>' +
+        '<td class="mono">' + esc(o.buyerId || '—') + '</td>' +
+        '<td>' + esc(o.productName) + (o.points ? ' <span class="hint">' + o.points + '点</span>' : '') + '</td>' +
         '<td>¥' + ((o.price || 0) / 100).toFixed(2) + '</td>' +
-        '<td><span class="tag ' + (o.status === 'ISSUED' ? 'ok' : o.status === 'PENDING' ? 'warn' : '') + '">' + esc(o.status) + '</span></td>' +
+        '<td>' + statusTag(o.status) + '</td>' +
         '<td class="hint">' + esc((o.createdAt || '').replace('T', ' ').slice(0, 16)) + '</td>' +
-        '<td class="hint">' + esc((o.codes || []).join(', ') || '—') + '</td></tr>';
+        '<td>' + progressCell(o) + '</td>' +
+        '<td style="text-align:right;white-space:nowrap">' +
+        (o.purchasable && !o.job ? '<button class="btn sm" data-mkjob="' + esc(o.id) + '">建工单</button>' : '') +
+        (o.job ? '<button class="btn alt sm" data-editjob="' + idx + '">更新进度</button>' : '') +
+        '</td></tr>';
+      if (o.job) {
+        var st = o.job;
+        var tmpl = JOB_STAGES[st.kind] || [];
+        var opts = '';
+        tmpl.forEach(function (s, i) { opts += '<option value="' + i + '"' + (i === st.stage ? ' selected' : '') + '>' + esc(s) + '</option>'; });
+        h += '<tr class="editor" id="ed' + idx + '" style="display:none"><td colspan="9" style="background:#fafbfd">' +
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
+          '<span class="hint">工单 ' + esc(st.id) + '</span>' +
+          '<label class="hint">阶段 <select class="st" data-idx="' + idx + '">' + opts + '</select></label>' +
+          '<label class="hint">进度 <input class="pct" data-idx="' + idx + '" type="number" min="0" max="100" value="' + (st.percent || 0) + '" style="width:80px"> %</label>' +
+          '<button class="btn sm" data-savejob="' + idx + '">保存</button>' +
+          '</div>' +
+          '<textarea class="note2" data-idx="' + idx + '" rows="2" style="width:100%;margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13.5px" placeholder="给用户看的说明，比如「第 3 单元处理中，预计今晚完成」">' + esc(st.note || '') + '</textarea>' +
+          '</td></tr>';
+      }
     });
     $('#orderTable').innerHTML = h;
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mkjob]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-mkjob');
+        b.disabled = true;
+        api('/api/admin/job/create', { method: 'POST', body: JSON.stringify({ orderId: id }) })
+          .then(function (r) { toast('工单已建：' + r.job.id); return loadOrders(); })
+          .catch(function (e) { toast(e.message); b.disabled = false; });
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-editjob]'), function (b) {
+      b.onclick = function () {
+        var idx = b.getAttribute('data-editjob');
+        var row = $('#ed' + idx);
+        row.style.display = row.style.display === 'none' ? '' : 'none';
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-savejob]'), function (b) {
+      b.onclick = function () {
+        var idx = +b.getAttribute('data-savejob');
+        var o = orders[idx];
+        var sel = document.querySelector('.st[data-idx="' + idx + '"]');
+        var pct = document.querySelector('.pct[data-idx="' + idx + '"]');
+        var note = document.querySelector('.note2[data-idx="' + idx + '"]');
+        var stage = +sel.value;
+        b.disabled = true;
+        api('/api/admin/job/update', { method: 'POST', body: JSON.stringify({ id: o.job.id, stage: stage, percent: +pct.value || 0, note: note.value || '' }) })
+          .then(function () { toast('进度已更新'); return loadOrders(); })
+          .catch(function (e) { toast(e.message); b.disabled = false; });
+      };
+    });
   }
-  function loadOrders() { return api('/api/admin/orders').then(function (d) { orders = d.orders || []; renderOrders(); }); }
+  function loadOrders() {
+    return api('/api/admin/orders').then(function (d) {
+      orders = d.orders || [];
+      if (d.stages) { JOB_STAGES.en = d.stages.en || []; JOB_STAGES.report = d.stages.report || []; }
+      renderOrders();
+    });
+  }
   $('#btnReloadOrders').onclick = function () { loadOrders().then(function () { toast('已刷新'); }); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ofilter]'), function (b) {
+    b.onclick = function () {
+      orderFilter = b.getAttribute('data-ofilter');
+      Array.prototype.forEach.call(document.querySelectorAll('[data-ofilter]'), function (x) { x.classList.toggle('on', x === b); });
+      renderOrders();
+    };
+  });
 
   /* ---------- 内测码 ---------- */
   function fmtDate(ts) { if (!ts) return '—'; var d = new Date(Number(ts)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }

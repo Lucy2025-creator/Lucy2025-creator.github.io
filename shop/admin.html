@@ -100,6 +100,30 @@
         <div id="liveBox" style="margin-top:10px"></div>
 
         <div class="head" style="margin-top:22px">
+          <h2>题库更新推送</h2>
+          <div class="toolbar">
+            <button class="btn alt sm" id="btnReloadQuizVer">刷新</button>
+          </div>
+        </div>
+        <div class="hint">题库页面打开后会向这里查询版本。用户答题时不打断，只在右下角提示「有新版本」，由本人点更新。改题库实际内容用 <code>python push_update.py --note "..."</code>，这里用于纠正版本号、改说明或加急提示。</div>
+        <div class="cardbox" style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <label style="display:block">当前线上版本
+            <div id="quizVerNow" style="font-family:ui-monospace,monospace;color:#1E5A47;font-weight:600">—</div>
+          </label>
+          <label style="display:block">版本号
+            <input id="quizVerInput" style="width:180px" placeholder="20261209-abcdef" />
+          </label>
+          <label style="display:block;flex:1;min-width:220px">更新说明
+            <input id="quizVerNote" style="width:100%" placeholder="新增 12 题 · 修正 3 处解析" />
+          </label>
+          <label style="display:flex;gap:6px;align-items:center;height:34px">
+            <input type="checkbox" id="quizVerForce" /> 加急提示
+          </label>
+          <button class="btn sm" id="btnSaveQuizVer">提交</button>
+        </div>
+        <div class="hint" id="quizVerAt"></div>
+
+        <div class="head" style="margin-top:22px">
           <h2>本地兜底商品（仅演示模式生效）</h2>
           <div class="toolbar">
             <button class="btn alt sm" id="btnAdd">+ 新增商品</button>
@@ -298,6 +322,28 @@
       .catch(function (e) { $('#liveBox').innerHTML = '<div class="hint" style="color:#a3312a">读取失败：' + esc(e.message) + '</div>'; });
   }
   $('#btnReloadCatalog').onclick = function () { loadCatalog().then(function () { toast('已刷新'); }); };
+
+  /* ---------- 题库版本推送 ---------- */
+  function loadQuizVer() {
+    return api('/api/admin/quiz/version').then(function (d) {
+      var m = (d && d.meta) || {};
+      $('#quizVerNow').textContent = m.version || '未登记';
+      $('#quizVerInput').value = m.version || '';
+      $('#quizVerNote').value = m.note || '';
+      $('#quizVerForce').checked = !!m.force;
+      $('#quizVerAt').textContent = m.at ? ('上次登记：' + m.at.replace('T', ' ').slice(0, 16) + (m.force ? ' · 加急' : '')) : '还没有登记过版本，题库页面不会提示更新。';
+    }).catch(function (e) { $('#quizVerNow').textContent = '读取失败：' + e.message; });
+  }
+  $('#btnReloadQuizVer').onclick = function () { loadQuizVer().then(function () { toast('已刷新'); }); };
+  $('#btnSaveQuizVer').onclick = function () {
+    var v = $('#quizVerInput').value.trim();
+    if (!v) { toast('版本号不能为空'); return; }
+    api('/api/admin/quiz/version', {
+      method: 'POST',
+      body: JSON.stringify({ version: v, note: $('#quizVerNote').value.trim(), force: $('#quizVerForce').checked })
+    }).then(function () { toast('已推送'); return loadQuizVer(); })
+      .catch(function (e) { toast(e.message); });
+  };
 
   /* ---------- 验证码 ---------- */
   function renderCodes() {
@@ -604,7 +650,7 @@
     api('/api/admin/products').then(function (d) { products = d.products || []; renderProducts(); }).catch(function (e) {
       if (e.status === 401) { showMain(false); toast('口令失效，请重新登录'); }
     });
-    loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers(); loadCatalog();
+    loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers(); loadCatalog(); loadQuizVer();
   }
 
   $('#apiHint').textContent = API ? ('后端：' + API) : '后端：同源';

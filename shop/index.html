@@ -145,9 +145,10 @@
     <h2>忘了码 / 换了设备？用手机号找回</h2>
     <div class="actrow">
       <input id="inpPhone2" inputmode="numeric" maxlength="11" placeholder="购买时填的 11 位手机号">
+      <input id="inpPin" inputmode="numeric" maxlength="6" placeholder="6 位找回口令" style="flex:0 0 150px;min-width:120px">
       <button class="btn" id="btnFind">查询并开通</button>
     </div>
-    <p class="note">后端会核对这个手机号名下的已付款订单与剩余天数，有效就直接为当前设备开通，不需要验证码。</p>
+    <p class="note">口令在付款成功时显示（也存这台设备里了）。手机号 + 口令双校验，别人只知道你的手机号也开不了。</p>
   </section>
 
   <section class="faq">
@@ -261,7 +262,7 @@
     api('/api/order', { method: 'POST', body: JSON.stringify({ productId: pid, buyerId: phone }) })
       .then(function (d) {
         var o = d.order;
-        if (o.codes && o.codes.length) { showCodes(o.codes, o.id); return; }
+        if (o.codes && o.codes.length) { showCodes(o.codes, o.id, o.pin); return; }
         if (o.payUrl) {
           mTitle.textContent = '正在跳转支付宝';
           mSub.textContent = '付款完成后会自动回到这里';
@@ -306,7 +307,7 @@
       api('/api/order?id=' + encodeURIComponent(id) + '&buyer=' + encodeURIComponent(buyer))
         .then(function (d) {
           var o = d.order;
-          if (o.codes && o.codes.length) { showCodes(o.codes, o.id); return; }
+          if (o.codes && o.codes.length) { showCodes(o.codes, o.id, o.pin); return; }
           mTitle.textContent = '等待付款确认';
           mSub.textContent = '支付宝已付款的话，一般 5~10 秒内自动发放验证码';
           mBody.innerHTML = '<p><span class="spin"></span>正在查询订单 ' + o.id + '（第 ' + (tries + 1) + ' 次）</p>';
@@ -316,11 +317,19 @@
     }, 3000);
   }
 
-  function showCodes(codes, oid) {
+  function showCodes(codes, oid, pin) {
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    if (pin && buyer) {
+      try {
+        var pins = JSON.parse(localStorage.getItem('opcshop_pins') || '{}');
+        pins[buyer] = pin;
+        localStorage.setItem('opcshop_pins', JSON.stringify(pins));
+      } catch (e) {}
+    }
     mTitle.textContent = '支付成功';
     mSub.textContent = '正在为这台设备开通…';
     mBody.innerHTML = '<div class="act" id="actBox"><span class="spin"></span>正在签发本设备通行证…</div>' +
+      (pin ? '<div class="act ok" style="background:#f2f7ff;border:1px solid #d6e4ff;color:#1c3d78">找回口令：<b style="font-size:17px;letter-spacing:2px">' + esc(pin) + '</b>　换设备时填手机号 + 这 6 位数字即可，不要外传</div>' : '') +
       '<div class="note">下面这枚码是备用凭据，换设备时用得上，建议保存。</div>' +
       codes.map(function (c) { return '<div class="code">' + c + '</div>'; }).join('') +
       '<div class="row"><button class="btn alt" id="btnCopyAll">复制验证码</button>' +
@@ -426,16 +435,30 @@
 
   /* ---- 手机号找回（跨设备，云端校验）---- */
   var btnFind = $('#btnFind');
+  /* 自动填最近一次的手机号与口令 */
+  (function () {
+    var ph = localStorage.getItem(KEY_BUYER) || '';
+    var pins = {};
+    try { pins = JSON.parse(localStorage.getItem('opcshop_pins') || '{}'); } catch (e) {}
+    if (isPhone(ph) && $('#inpPhone2')) $('#inpPhone2').value = ph;
+    if (ph && pins[ph] && $('#inpPin')) $('#inpPin').value = pins[ph];
+  })();
   if (btnFind) btnFind.onclick = function () {
     var phone = ($('#inpPhone2').value || '').replace(/\D/g, '');
+    var pin = ($('#inpPin').value || '').replace(/\D/g, '');
     if (!isPhone(phone)) { $('#inpPhone2').focus(); return; }
+    if (pin.length !== 6) { $('#inpPin').focus(); return; }
     var old = btnFind.parentElement.nextElementSibling;
     if (old && old.classList.contains('act')) old.remove();
     btnFind.disabled = true; btnFind.textContent = '查询中…';
-    api('/api/lookup', { method: 'POST', body: JSON.stringify({ phone: phone, device: deviceCode() }) })
+    api('/api/lookup', { method: 'POST', body: JSON.stringify({ phone: phone, pin: pin, device: deviceCode() }) })
       .then(function (d) {
         if (!saveToken(d.expiresAt)) throw new Error('浏览器禁止写入本地存储');
         localStorage.setItem(KEY_BUYER, phone); buyer = phone;
+        try {
+          var pm = JSON.parse(localStorage.getItem('opcshop_pins') || '{}');
+          pm[phone] = pin; localStorage.setItem('opcshop_pins', JSON.stringify(pm));
+        } catch (e) {}
         btnFind.textContent = '已开通 ✓';
         var row = document.createElement('div');
         row.className = 'act ok';

@@ -92,13 +92,20 @@
 
       <div id="tab-products">
         <div class="head">
-          <h2>在售商品</h2>
+          <h2>实时套餐（直接来自一人付）</h2>
+          <button class="btn alt sm" id="btnReloadCatalog">刷新</button>
+        </div>
+        <div class="hint">这里显示的是真正在卖的东西。改价格、加套餐、下架，去一人付控制台操作，商城和这里会自动同步，不需要改代码。</div>
+        <div id="liveBox" style="margin-top:10px"></div>
+
+        <div class="head" style="margin-top:22px">
+          <h2>本地兜底商品（仅演示模式生效）</h2>
           <div class="toolbar">
             <button class="btn alt sm" id="btnAdd">+ 新增商品</button>
             <button class="btn sm" id="btnSave">保存全部</button>
           </div>
         </div>
-        <div class="hint">价格用「分」填写：990 = ¥9.90。SKU 填一人付控制台里的套餐 ID；留空则用默认套餐。</div>
+        <div class="hint">配置了 API Key 后，前台售卖完全以一人付为准，这部分只在 Key 缺失时兜底。价格用「分」填写：990 = ¥9.90。</div>
         <div style="overflow:auto;margin-top:10px"><table id="prodTable"></table></div>
       </div>
 
@@ -251,6 +258,39 @@
       .catch(function (e) { toast(e.message); });
   };
 
+  /* ---------- 实时套餐总览 ---------- */
+  function renderLive(d) {
+    function block(title, cat, err, mock, note) {
+      var h = '<div style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+        '<b style="font-size:14px">' + esc(title) + '</b>' +
+        '<span class="tag ' + (mock ? 'warn' : 'ok') + '">' + (mock ? '未配置 Key · 演示模式' : '已接通 · 真实收款') + '</span></div>';
+      if (err) h += '<div class="hint" style="color:#a3312a">读取失败：' + esc(err) + '</div>';
+      if (!cat || !cat.options || !cat.options.length) {
+        h += '<div class="hint">' + (err ? '' : '暂无在售套餐') + '</div>' + (note ? '<div class="hint">' + note + '</div>' : '') + '</div>';
+        return h;
+      }
+      h += '<div class="hint" style="margin-bottom:6px">' + esc(cat.name) + ' · ' + esc(cat.billingMode || '') + '</div>';
+      h += '<table><tr><th>套餐</th><th>价格</th><th>额度</th><th>sku_id</th></tr>';
+      cat.options.forEach(function (o) {
+        var amount = o.points ? (o.points + ' 点') : (o.days + ' 天');
+        var price = o.priceText || ('¥' + (o.price / 100).toFixed(2));
+        h += '<tr><td>' + esc(o.name) + '</td><td>' + esc(price) + '</td><td>' + esc(amount) +
+          '</td><td class="mono hint">' + esc(o.skuId) + '</td></tr>';
+      });
+      h += '</table>' + (note ? '<div class="hint" style="margin-top:6px">' + note + '</div>' : '') + '</div>';
+      return h;
+    }
+    $('#liveBox').innerHTML =
+      block('思想政治理论课 · 期末题库（时长包）', d.quiz, d.quizErr, d.mock.quiz, '付款后按手机号签发设备通行证，一台设备一张，最多 3 台。') +
+      block('校园事务帮办（次数/积分包）', d.service, d.svcErr, d.mock.service, '付款买点数，按单在「服务核销」里扣点。');
+  }
+  function loadCatalog() {
+    return api('/api/admin/catalog').then(function (d) { renderLive(d); })
+      .catch(function (e) { $('#liveBox').innerHTML = '<div class="hint" style="color:#a3312a">读取失败：' + esc(e.message) + '</div>'; });
+  }
+  $('#btnReloadCatalog').onclick = function () { loadCatalog().then(function () { toast('已刷新'); }); };
+
   /* ---------- 验证码 ---------- */
   function renderCodes() {
     var h = '<tr><th>验证码</th><th>来源</th><th>天数</th><th>状态</th><th>使用时间</th><th style="text-align:right">操作</th></tr>';
@@ -373,9 +413,13 @@
     api('/api/admin/stats').then(function (s) {
       $('#stats').innerHTML =
         stat(s.codes, '验证码总数') + stat(s.unused, '未使用') + stat(s.used, '已使用') +
-        stat(s.orders, '订单数') + stat('¥' + (s.revenue / 100).toFixed(2), '成交额') +
+        stat(s.orders, '订单总数') + stat('¥' + (s.revenue / 100).toFixed(2), '成交额') +
+        stat(s.quizOrders || 0, '题库订单') + stat('¥' + ((s.quizRevenue || 0) / 100).toFixed(2), '题库收入') +
+        stat(s.svcOrders || 0, '代办订单') + stat('¥' + ((s.svcRevenue || 0) / 100).toFixed(2), '代办收入') +
+        stat(s.svcUsers || 0, '点数用户') + stat(s.svcPoints || 0, '售出点数') +
         stat(s.buyers || 0, '已购手机号') + stat(s.beta || 0, '可用内测码') +
-        (s.mock ? '<div class="stat" style="grid-column:1/-1;background:#fff8e6;border-color:#ffe1a8"><b style="font-size:14px">演示模式</b><span>后端没有配置一人付 API Key，下单会直接发码、不扣款</span></div>' : '');
+        (s.mock ? '<div class="stat" style="grid-column:1/-1;background:#fff8e6;border-color:#ffe1a8"><b style="font-size:14px">题库演示模式</b><span>没配题库 API Key，下单会直接发码、不扣款</span></div>' : '') +
+        (s.mockService ? '<div class="stat" style="grid-column:1/-1;background:#fff8e6;border-color:#ffe1a8"><b style="font-size:14px">代办演示模式</b><span>没配代办 API Key，下单直接到账点数、不扣款</span></div>' : '');
     }).catch(function () {});
   }
   function stat(v, l) { return '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>'; }
@@ -448,6 +492,7 @@
       if (t === 'buyers') loadBuyers();
       if (t === 'orders') loadOrders();
       if (t === 'service') loadService().catch(function (e) { toast(e.message); });
+      if (t === 'products') loadCatalog();
     };
   });
 
@@ -455,7 +500,7 @@
     api('/api/admin/products').then(function (d) { products = d.products || []; renderProducts(); }).catch(function (e) {
       if (e.status === 401) { showMain(false); toast('口令失效，请重新登录'); }
     });
-    loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers();
+    loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers(); loadCatalog();
   }
 
   $('#apiHint').textContent = API ? ('后端：' + API) : '后端：同源';

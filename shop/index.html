@@ -114,12 +114,12 @@
   </header>
 
   <section class="hero">
-    <h1>买一枚验证码，解锁整套题库</h1>
+    <h1>买一张时长卡，解锁整套题库</h1>
     <p class="sub">702 道题 · 艾宾浩斯复习 · 错题本 · 学习日历。支付宝付款后自动为当前设备开通，不用记码、不用输码。</p>
     <div class="pills">
-      <span class="pill">支付宝担保交易</span>
+      <span class="pill">支付宝实时收款</span>
       <span class="pill">付款即开通</span>
-      <span class="pill">一码一设备</span>
+      <span class="pill">一个手机号最多 3 台设备</span>
     </div>
   </section>
 
@@ -128,9 +128,19 @@
   </div>
 
   <section class="steps">
-    <div class="step"><b>1 · 选套餐</b><span>按解锁时长分档，价格由店主在控制台配置</span></div>
-    <div class="step"><b>2 · 支付宝付款</b><span>跳转支付宝收银台，付完自动回到本页</span></div>
+    <div class="step"><b>1 · 选套餐</b><span>周卡 / 月卡 / 季卡 / 年卡，价格实时来自支付宝收银台配置</span></div>
+    <div class="step"><b>2 · 支付宝付款</b><span>手机支付宝打开付款链接，付完自动回到本页</span></div>
     <div class="step"><b>3 · 付款即进站</b><span>付完自动为本设备开通，点一下直接进题库</span></div>
+  </section>
+
+  <section class="activate" style="margin-top:16px;background:linear-gradient(135deg,#fff7f2,#fffdfb);border-color:#ffdcc9">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <h2 style="margin-bottom:4px">还有校园事务帮办 · 跑腿代办</h2>
+        <p class="note" style="margin:0">打印、取快递、盖章排队、材料整理这类跑腿事，按点数下单，支付宝付款后点数记在手机号上。</p>
+      </div>
+      <a class="btn" href="./service/" style="text-decoration:none;display:inline-block">去代办下单</a>
+    </div>
   </section>
 
   <section class="activate">
@@ -226,7 +236,7 @@
       '<h3>' + esc(p.name) + '</h3>' +
       '<p class="desc">' + esc(p.desc || '') + '</p>' +
       '<div class="price">' + (p.priceText || money(p)) + '</div>' +
-      '<div class="meta">解锁 ' + p.days + ' 天 · 发 ' + p.codeCount + ' 枚验证码</div>' +
+      '<div class="meta">解锁 ' + p.days + ' 天 · 付款后绑定当前设备</div>' +
       '<button class="btn" data-buy="' + p.id + '">用支付宝购买</button>' +
       '</div>';
   }
@@ -265,11 +275,12 @@
         var o = d.order;
         if (o.codes && o.codes.length) { showCodes(o.codes, o.id, o.pin); return; }
         if (o.payUrl) {
-          mTitle.textContent = '正在跳转支付宝';
-          mSub.textContent = '付款完成后会自动回到这里';
-          mBody.innerHTML = '<p>如果没有自动跳转，点下面的按钮。</p>' +
+          mTitle.textContent = '用支付宝付款';
+          mSub.textContent = '手机支付宝打开下面的链接付款，付完本页自动开通';
+          mBody.innerHTML = '<p>点下面的按钮用手机支付宝付款；电脑上打不开就用手机浏览器打开同一链接。</p>' +
             '<div class="row"><a class="btn" style="display:block;text-align:center;line-height:1.4" href="' + o.payUrl + '">打开支付宝收银台</a></div>' +
-            '<div class="note">订单号 ' + o.id + '（留着方便查询）</div>';
+            (o.qrUrl ? '<div class="note">手机不方便跳转？直接打开：<a href="' + o.qrUrl + '" target="_blank" rel="noopener">支付宝付款页</a></div>' : '') +
+            '<div class="note">订单号 ' + o.id + (o.expireAt ? ' · 请在 ' + o.expireAt + ' 前付款' : '') + '</div>';
           window.open(o.payUrl, '_blank');
           poll(o.id);
         } else {
@@ -310,12 +321,12 @@
           var o = d.order;
           if (o.codes && o.codes.length) { showCodes(o.codes, o.id, o.pin); return; }
           mTitle.textContent = '等待付款确认';
-          mSub.textContent = '支付宝已付款的话，一般 5~10 秒内自动发放验证码';
+          mSub.textContent = '支付宝已付款的话，后台核对到账后自动开通（约 15 秒刷新一次状态）';
           mBody.innerHTML = '<p><span class="spin"></span>正在查询订单 ' + o.id + '（第 ' + (tries + 1) + ' 次）</p>';
           poll(id, tries + 1);
         })
         .catch(function () { poll(id, tries + 1); });
-    }, 3000);
+    }, 5000);
   }
 
   function showCodes(codes, oid, pin) {

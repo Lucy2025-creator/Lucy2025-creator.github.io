@@ -242,7 +242,7 @@
       '<p class="desc">' + esc(p.desc || '') + '</p>' +
       '<div class="price">' + (p.priceText || money(p)) + '</div>' +
       '<div class="meta">' + (own ? '永久可用 · 固定当前版本 · 付款后绑定当前设备' : '解锁 ' + p.days + ' 天 · 付款后绑定当前设备') + '</div>' +
-      '<button class="btn' + (own ? ' ghost' : '') + '" data-buy="' + p.id + '">用支付宝购买</button>' +
+      '<button class="btn" data-buy="' + p.id + '">用支付宝购买</button>' +
       '</div>';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

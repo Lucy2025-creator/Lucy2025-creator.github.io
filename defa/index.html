@@ -347,7 +347,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .chapters .mini{flex-basis:100%}
 </style>
 <meta name="robots" content="noindex,nofollow">
-<meta name="quiz-version" content="20261209-244afc">
+<meta name="quiz-version" content="20261209-da4bc4">
 </head>
 <body><script>try{var _t=JSON.parse(localStorage.getItem("dfquiz_gate_v1"));if(_t&&_t.h&&(_t.o||!_t.e||Date.now()<=_t.e)){}else{document.body.classList.add("gate-lock")}}catch(e){document.body.classList.add("gate-lock")}</script>
 <div class="app">
@@ -930,7 +930,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     document.getElementById('todayNums').innerHTML =
       '<div>新题 <b>' + p.nw.length + '</b> · 复习 <b>' + p.due.length + '</b></div>' +
       '<div>掌握 <b>' + masteredN + '</b>/702 · 今日 <b>' + doneToday + '</b></div>' +
-      (p.spill ? '<div style="color:#A03A2A">另有 <b>' + p.spill + '</b> 题复习顺延到明天</div>' : '');
+      (p.spill ? '<div style="color:#A03A2A">顺延 <b>' + p.spill + '</b> 题到明天</div>' : '');
 
     var streak = 0;
     for (var k = 0; k < 400; k++) {
@@ -1575,7 +1575,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var end = planEnd();
     var daysLeft = Math.max(1, diffDays(today(), end) + 1);
     var base = baselinePace();
-    var fc = forecast(8);
+    var fc = forecast(8, backlog);
 
     var h = '<h3>补救计划（自动排期）</h3>';
     h += '<div class="kv">' +
@@ -1612,7 +1612,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     });
     h += '</table>';
 
-    h += '<div class="note" style="margin-top:10px">「复习」列为按当前记忆曲线到期需要复习的题量（含逾期滚动过来的）；排期每天打开时重算，做多会自动减、做少会自动加。</div>';
+    h += '<div class="note" style="margin-top:10px">「复习」= 到期复习 + 逾期滚过来的 + 前一天新学的题（学完次日必回流一次）；放不下的按顺序往明天滚，所以每天合计会稳定在 ' + DAY_CAP + ' 题以内。追平天数 = （新题总欠账 + 逾期复习）÷ 每天剩余名额。</div>';
     h += '<div class="selfcheck" style="justify-content:flex-start;margin-top:12px">' +
       '<button class="btn" onclick="App.replan()">按当前进度重新排今天</button>' +
       '<button class="btn ghost" onclick="App.switchMode(\'review\')">只看逾期待复习</button></div>';
@@ -1621,10 +1621,10 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
 
   /* ---------- 自动补救：8 天滚动排期 ---------- */
-  function forecast(n) {
+  function forecast(n, newBacklog) {
     n = n || 8;
-    var rows = [], carry = 0, left = newCount();
-    var overdue = 0;
+    var rows = [], carry = 0, left = newCount(), leftStart = left;
+    var overdue = 0, prevNew = 0;
     ITEMS.forEach(function (_, i) {
       var c = state.cards[i];
       if (c && c.seen && c.st < MASTER_ST && c.due && c.due < today()) overdue++;
@@ -1638,6 +1638,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       });
       if (k === 0) review += overdue;
       review += carry;
+      if (k > 0) review += prevNew;      // 昨天新学的题，今天第 1 次复习回流
       var daysToEnd = Math.max(1, diffDays(day, planEnd()) + 1);
       var quota = left > 0 ? Math.ceil(left / daysToEnd) : 0;
       var revShow = Math.min(review, REV_CAP);
@@ -1645,16 +1646,15 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       var nw = Math.min(quota, NEW_CAP, Math.max(0, DAY_CAP - revShow));
       rows.push({ date: day, nw: nw, rev: revShow, total: revShow + nw, review: review });
       left = Math.max(0, left - nw);
+      prevNew = nw;
       day = addDays(day, 1);
     }
-    /* 追平天数：把剩余新题按「每天能塞进去的新题数」下行估算 */
-    var catchUp = 0;
-    if (left > 0 || carry > 0) {
-      var avgRev = Math.round(rows.reduce(function (s, r) { return s + r.rev; }, 0) / rows.length);
-      var room = Math.max(10, Math.min(NEW_CAP, DAY_CAP - avgRev));
-      catchUp = Math.ceil(left / room);
-    }
-    return { rows: rows, overdue: overdue, catchUp: catchUp, carry: carry };
+    /* 追平天数：把「新题欠账 + 逾期复习」按每天剩下的余量除一下 */
+    var avgRev = Math.round(rows.reduce(function (s, r) { return s + r.rev; }, 0) / rows.length);
+    var room = Math.max(20, DAY_CAP - avgRev);
+    var totalBacklog = leftStart + (newBacklog || 0) + overdue;
+    var catchUp = totalBacklog > 0 ? Math.ceil(totalBacklog / room) : 0;
+    return { rows: rows, overdue: overdue, catchUp: catchUp, carry: carry, left: leftStart };
   }
 
     /* ---------- 视图：统计 ---------- */

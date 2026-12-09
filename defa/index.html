@@ -347,7 +347,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .chapters .mini{flex-basis:100%}
 </style>
 <meta name="robots" content="noindex,nofollow">
-<meta name="quiz-version" content="20261210-52827b">
+<meta name="quiz-version" content="20261210-3489ec">
 </head>
 <body><script>try{var _t=JSON.parse(localStorage.getItem("dfquiz_gate_v1"));if(_t&&_t.h&&(_t.o||!_t.e||Date.now()<=_t.e)){}else{document.body.classList.add("gate-lock")}}catch(e){document.body.classList.add("gate-lock")}</script>
 <div class="app">
@@ -612,12 +612,14 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
   function today() {
     var k = dateKey(new Date());
-    if (!state.dayKey) { state.dayKey = k; return k; }
-    if (k === state.dayKey) return k;
-    if (k > state.dayKey && state.lastAct && (Date.now() - state.lastAct) < DAY_GRACE) {
-      return state.dayKey;           // 跨 0 点仍在一个连续学习段里
+    var st = state;                       // 初始化阶段 state 可能还没建好
+    if (!st) return k;
+    if (!st.dayKey) { st.dayKey = k; return k; }
+    if (k === st.dayKey) return k;
+    if (k > st.dayKey && st.lastAct && (Date.now() - st.lastAct) < DAY_GRACE) {
+      return st.dayKey;           // 跨 0 点仍在一个连续学习段里
     }
-    state.dayKey = k;
+    st.dayKey = k;
     return k;
   }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }

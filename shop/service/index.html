@@ -169,6 +169,7 @@
     <div style="font-size:13px" id="mState"><span class="spin"></span>等待支付…</div>
     <div class="row">
       <button class="btn alt" id="btnOpen">打开支付宝</button>
+      <button class="btn alt" id="btnCheck">我付好了</button>
       <button class="btn" id="btnClose">关闭</button>
     </div>
     <div class="note" id="mOrder"></div>
@@ -303,9 +304,13 @@ function closeModal() {
 
 function poll() {
   if (timer) clearInterval(timer);
-  $('#mState').innerHTML = '<span class="spin"></span>等待支付…已付会自动到账';
+  $('#mState').innerHTML = '<span class="spin"></span>等待扫码付款…付完自动到账';
+  let n = 0;
   const tick = async () => {
     if (!currentOrder) return;
+    if (document.hidden) return;              // 后台不查，省得连着轰接口
+    n++;
+    if (n > 45) { $('#mState').textContent = '还没查到付款结果，已付款的话稍后用同一手机号查点数。'; clearInterval(timer); timer = null; return; }
     try {
       const r = await fetchAPI('/api/order?id=' + encodeURIComponent(currentOrder.id) + '&buyer=' + encodeURIComponent(currentOrder.buyerId || getPhone()));
       const d = await r.json();
@@ -316,8 +321,8 @@ function poll() {
       $('#mState').innerHTML = '<span class="spin"></span>等待支付…（后台核对：' + (tx === 'UNKNOWN' ? '未确认' : tx) + '）已付会自动到账';
     } catch (e) {}
   };
-  timer = setInterval(tick, 5000);
-  tick();
+  timer = setInterval(tick, 8000);
+  setTimeout(() => { if (timer) tick(); }, 12000);   // 给扫码留出时间，12 秒后再开始核对
 }
 
 function onPaid() {
@@ -372,6 +377,16 @@ $('#btnOpen').addEventListener('click', () => {
     return;
   }
   window.open(url, '_blank');
+});
+$('#btnCheck').addEventListener('click', async () => {
+  if (!currentOrder) return;
+  $('#mState').innerHTML = '<span class="spin"></span>正在核对付款结果…';
+  try {
+    const r = await fetchAPI('/api/order?id=' + encodeURIComponent(currentOrder.id) + '&buyer=' + encodeURIComponent(currentOrder.buyerId || getPhone()));
+    const d = await r.json();
+    if (r.ok) { currentOrder = d.order; if (currentOrder.status === 'PAID') return onPaid(); }
+    $('#mState').innerHTML = '<span class="spin"></span>还没到账，稍等几秒会继续自动核对';
+  } catch (e) { $('#mState').textContent = '核对失败，稍后再试'; }
 });
 $('#btnClose').addEventListener('click', closeModal);
 $('#mask').addEventListener('click', (e) => { if (e.target.id === 'mask') closeModal(); });

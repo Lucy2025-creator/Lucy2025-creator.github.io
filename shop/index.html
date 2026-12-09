@@ -245,7 +245,7 @@
   function gotoQuiz(url) { location.href = url || '/defa/'; }
 
   function openModal(t, s) { mTitle.textContent = t; mSub.textContent = s || ''; mBody.innerHTML = ''; mask.classList.add('on'); }
-  function closeModal() { mask.classList.remove('on'); if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
+  function closeModal() { mask.classList.remove('on'); pollId = null; if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
 
   function api(path, opt) {
     if (!API && location.protocol === 'file:') return Promise.reject(new Error('请先用本地服务器打开，或配置后端地址'));
@@ -327,13 +327,13 @@
               (o.qrUrl ? '<div class="note">手机不方便跳转？直接打开：<a href="' + o.qrUrl + '" target="_blank" rel="noopener">支付宝付款页</a></div>' : '') +
               '<div class="note">订单号 ' + o.id + (o.expireAt ? ' · 请在 ' + o.expireAt + ' 前付款' : '') + '</div>';
             window.open(o.payUrl, '_blank');
-            poll(o.id);
+            startPoll(o.id, o.expireAt);
           } else {
             showQrPay(o, o.qrUrl || o.payUrl);
-            poll(o.id);
+            startPoll(o.id, o.expireAt);
           }
         } else {
-          poll(o.id);
+          startPoll(o.id, o.expireAt);
         }
       })
       .catch(function (e) {
@@ -356,8 +356,10 @@
       '<div class="note" style="word-break:break-all">扫码不方便？把这条链接复制到手机支付宝里打开：<br>' + esc(target) + '</div>' +
       '<div class="row">' +
         '<button class="btn" id="btnCopyPay">复制付款链接</button>' +
+        '<button class="btn alt" id="btnCheckNow">我付好了</button>' +
         '<button class="btn alt" id="btnClosePay">稍后再付</button>' +
       '</div>' +
+      '<div class="note" id="payState">等待扫码…先扫码付款，付款后这里会自动开通，不用管它。</div>' +
       '<div class="note">订单号 ' + o.id + (o.expireAt ? ' · 请在 ' + o.expireAt + ' 前付款' : '') + '　付完这页会自动跳转，不用手动刷新。</div>';
     $('#btnCopyPay').onclick = function () {
       copyText(target).then(function () {
@@ -366,6 +368,11 @@
       });
     };
     $('#btnClosePay').onclick = function () { closeModal(); mask.classList.remove('on'); };
+    $('#btnCheckNow').onclick = function () {
+      setPayState('正在核对付款结果…');
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      tickPoll();
+    };
   }
 
   function askPhone(done) {
@@ -385,22 +392,46 @@
     };
   }
 
-  function poll(id, tries) {
-    tries = tries || 0;
-    if (tries > 60) { mSub.textContent = '还没查到付款结果，可以稍后用「我的验证码」重查。'; return; }
-    pollTimer = setTimeout(function () {
-      api('/api/order?id=' + encodeURIComponent(id) + '&buyer=' + encodeURIComponent(buyer))
-        .then(function (d) {
-          var o = d.order;
-          if (o.codes && o.codes.length) { showCodes(o.codes, o.id, o.pin); return; }
-          mTitle.textContent = '等待付款确认';
-          mSub.textContent = '支付宝已付款的话，后台核对到账后自动开通（约 15 秒刷新一次状态）';
-          mBody.innerHTML = '<p><span class="spin"></span>正在查询订单 ' + o.id + '（第 ' + (tries + 1) + ' 次）</p>';
-          poll(id, tries + 1);
-        })
-        .catch(function () { poll(id, tries + 1); });
-    }, 5000);
+  var pollId = null, pollExpire = 0, pollN = 0, POLL_MAX = 45;
+
+  function startPoll(id, expireAt) {
+    pollId = id; pollN = 0;
+    pollExpire = 0;
+    if (expireAt) {
+      var t = new Date(String(expireAt).replace(/-/g, '/')).getTime();
+      if (!isNaN(t)) pollExpire = t;
+    }
+    schedulePoll(15000);   // 先给用户时间扫码，别一上来就连着查
   }
+
+  function schedulePoll(ms) {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(tickPoll, ms);
+  }
+
+  function setPayState(text) {
+    var el = $('#payState');
+    if (el) el.textContent = text;
+    else if (mSub) mSub.textContent = text;
+  }
+
+  function tickPoll() {
+    if (!pollId) return;
+    if (pollExpire && Date.now() > pollExpire) { setPayState('订单已超时，请关掉重新下单。'); pollId = null; return; }
+    if (document.hidden) { schedulePoll(8000); return; }   // 页面切到后台就少查一点
+    api('/api/order?id=' + encodeURIComponent(pollId) + '&buyer=' + encodeURIComponent(buyer))
+      .then(function (d) {
+        var o = d.order;
+        if (o.codes && o.codes.length) { showCodes(o.codes, o.id, o.pin); return; }
+        pollN++;
+        if (pollN >= POLL_MAX) { setPayState('还没查到付款结果。已付款的话，稍后用「我的验证码」重查即可。'); return; }
+        setPayState('等待支付宝确认…（' + (o.txStatus && o.txStatus !== 'UNKNOWN' ? o.txStatus + '，' : '') + '每 8 秒核对一次，付完自动开通）');
+        schedulePoll(8000);
+      })
+      .catch(function () { schedulePoll(10000); });
+  }
+
+  function poll(id, expireAt) { startPoll(id, expireAt); }
 
   function showCodes(codes, oid, pin) {
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }

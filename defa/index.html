@@ -347,14 +347,14 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .chapters .mini{flex-basis:100%}
 </style>
 <meta name="robots" content="noindex,nofollow">
-<meta name="quiz-version" content="20261209-da4bc4">
+<meta name="quiz-version" content="20261210-52827b">
 </head>
 <body><script>try{var _t=JSON.parse(localStorage.getItem("dfquiz_gate_v1"));if(_t&&_t.h&&(_t.o||!_t.e||Date.now()<=_t.e)){}else{document.body.classList.add("gate-lock")}}catch(e){document.body.classList.add("gate-lock")}</script>
 <div class="app">
   <!-- ===== 侧栏 ===== -->
   <aside class="rail" id="rail">
     <div class="brand"><h1>思想道德与法治</h1><span class="tag">2026 秋</span></div>
-    <p class="sub">全题库 · 702 题 · 单选 / 多选 / 判断 / 材料<br>按艾宾浩斯曲线排程，12 月 31 日前掌握</p>
+    <p class="sub">全题库 · 702 题 · 单选 / 多选 / 判断 / 材料<br>按艾宾浩斯曲线排程，1 月 6 日前掌握</p>
 
     <div class="today">
       <div class="today-top">
@@ -586,7 +586,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   var REV_CAP = 160;                  // 单日复习上限，超出的自动顺延（不丢、不堆爆）
   var NEW_CAP = 120;                  // 单日新题上限
   var DAY_CAP = 240;                  // 单日总题量上限（复习优先，新题让路）
-  var TARGET = '2026-12-31';          // 完全掌握截止日
+  var TARGET = '2027-01-06';          // 完全掌握截止日
   var KEY = 'df2026.bank.v1';
 
   var state = {
@@ -599,13 +599,26 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     view: 'practice',
     bankShown: 40, bankOpen: {},
     calMonth: '', calSel: '',
+    dayKey: '', lastAct: 0,
     started: today()
   };
 
   /* ---------- 工具 ---------- */
-  function today() {
-    var d = new Date();
+  /* 学习日：正常按自然日；但过了 0 点还在连续做题（距上次作答 <4 小时）就沿用前一天，
+     这样 23:50 做到 0:20 不会被当成「新的一天」把今日任务清零。 */
+  var DAY_GRACE = 4 * 3600 * 1000;
+  function dateKey(d) {
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function today() {
+    var k = dateKey(new Date());
+    if (!state.dayKey) { state.dayKey = k; return k; }
+    if (k === state.dayKey) return k;
+    if (k > state.dayKey && state.lastAct && (Date.now() - state.lastAct) < DAY_GRACE) {
+      return state.dayKey;           // 跨 0 点仍在一个连续学习段里
+    }
+    state.dayKey = k;
+    return k;
   }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function addDays(str, n) {
@@ -625,7 +638,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
         cards: state.cards, fav: state.fav, daily: state.daily, lastDay: state.lastDay,
         autoNext: state.autoNext, autoDelay: state.autoDelay,
         planStart: state.planStart, cur: curId(),
-        plan: state.plan, round: state.round, v: 2
+        plan: state.plan, round: state.round,
+        dayKey: state.dayKey, lastAct: state.lastAct, v: 2
       }));
     } catch (e) {}
   }
@@ -641,6 +655,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       state.autoNext = !!o.autoNext;
       state.autoDelay = o.autoDelay || 1200;
       state.planStart = o.planStart || '';
+      state.dayKey = o.dayKey || '';
+      state.lastAct = o.lastAct || 0;
       state.plan = o.plan && o.plan.d === today() ? o.plan : null;
       state.round = o.round || 'plan';
       state._restore = o.cur;
@@ -867,6 +883,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   }
   function record(it, correct, id, soft) {
     var c = card(id);
+    state.lastAct = Date.now();
     state.hits[id] = !!correct;
     var wasNew = c.seen === 0;
     var settled = c.lastLv === today();   // 同一天已经结算过一次记忆层级
@@ -1675,7 +1692,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       cardHtml('已学习', seen + ' / ' + ITEMS.length, '覆盖率 ' + Math.round(seen / ITEMS.length * 100) + '%') +
       cardHtml('完全掌握', mN, '连对 5 次 / 5 次') +
       cardHtml('累计正确率', acc + '%', ok + ' 对 · ' + no + ' 错') +
-      cardHtml('距 12/31', daysLeft + ' 天', '每天需掌握 ' + perDay + ' 题') +
+      cardHtml('距 ' + TARGET.slice(5).replace('-', '/'), daysLeft + ' 天', '每天需掌握 ' + perDay + ' 题') +
       '</div>';
 
     h += '<div class="panel"><h3>掌握阶段分布（按答对次数）</h3><div class="stages">';
@@ -1809,6 +1826,7 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   function resetAll() {
     if (!confirm('将清空全部作答记录、错题与收藏，确定？')) return;
     state.cards = {}; state.fav = {}; state.daily = {}; state.lastDay = ''; state.planStart = '';
+    state.dayKey = ''; state.lastAct = 0;
     save(); resetQueue(); toast('已重置');
   }
 

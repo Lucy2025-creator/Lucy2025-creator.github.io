@@ -195,8 +195,9 @@
 <script src="/shop/qr.js"></script>
 <script>
 (function () {
-  /* 后端地址：留空=同源；部署到 GitHub Pages 时填 Worker 地址，例如 https://xxx.workers.dev */
-  var DEFAULT_API = "https://opccodes-shop.wulei2757678400.workers.dev";
+  /* 后端地址：优先走 pages.dev 反代（国内可直连），失败再回落到 workers.dev */
+  var DEFAULT_API = "https://opc-shop-api.pages.dev";
+  var FALLBACK_API = "https://opccodes-shop.wulei2757678400.workers.dev";
   var KEY_API = 'opcshop_api', KEY_BUYER = 'opcshop_buyer';
   var API = (localStorage.getItem(KEY_API) || new URLSearchParams(location.search).get('api') || DEFAULT_API || '').replace(/\/$/, '');
   var buyer = localStorage.getItem(KEY_BUYER) || '';
@@ -248,8 +249,16 @@
 
   function api(path, opt) {
     if (!API && location.protocol === 'file:') return Promise.reject(new Error('请先用本地服务器打开，或配置后端地址'));
-    return fetch((API || '') + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt || {}))
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); });
+    var o = Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt || {});
+    function hit(base) {
+      return fetch(base + path, o).then(function (r) {
+        return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; });
+      });
+    }
+    return hit(API).catch(function (e) {
+      if (!FALLBACK_API || API === FALLBACK_API) throw e;
+      return hit(FALLBACK_API).catch(function () { throw e; });
+    });
   }
 
   function money(p) { return '¥' + (p.price / 100).toFixed(p.price % 100 ? 2 : 0); }

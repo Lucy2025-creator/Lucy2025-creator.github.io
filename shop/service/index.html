@@ -178,7 +178,12 @@
 
 <script src="/shop/qr.js"></script>
 <script>
-const API = location.protocol === 'file:' ? 'http://127.0.0.1:8787' : 'https://opccodes-shop.wulei2757678400.workers.dev';
+const API = location.protocol === 'file:' ? 'http://127.0.0.1:8787' : 'https://opc-shop-api.pages.dev';
+const API_FB = 'https://opccodes-shop.wulei2757678400.workers.dev';
+async function fetchAPI(p, init) {
+  try { return await fetch(API + p, init); }
+  catch (e) { if (!API_FB || API === API_FB) throw e; return fetch(API_FB + p, init); }
+}
 const IS_MOBILE = /Android|iPhone|iPod|Mobile|HarmonyOS|MicroMessenger/i.test(navigator.userAgent);
 const $ = (s) => document.querySelector(s);
 const money = (c) => (Number(c || 0) / 100).toFixed(2).replace(/\.00$/, '');
@@ -193,7 +198,7 @@ function savePhone(p) { try { localStorage.setItem('svc_phone_v1', p); } catch (
 async function loadCatalog() {
   const grid = $('#grid');
   try {
-    const r = await fetch(API + '/api/service');
+    const r = await fetchAPI('/api/service');
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '加载失败');
     catalog = d.service;
@@ -216,7 +221,7 @@ async function queryAccess(quiet) {
   savePhone(p);
   const btn = $('#btnQuery'); btn.disabled = true; btn.textContent = '查询中…';
   try {
-    const r = await fetch(API + '/api/service/access?phone=' + p);
+    const r = await fetchAPI('/api/service/access?phone=' + p);
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '查询失败');
     const acc = d.access || {}, local = d.local || {};
@@ -264,7 +269,7 @@ async function buy(skuId, name) {
   savePhone(p);
   openModal(name);
   try {
-    const r = await fetch(API + '/api/order', {
+    const r = await fetchAPI('/api/order', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productId: 'svc:' + skuId, buyerId: p }),
     });
@@ -302,7 +307,7 @@ function poll() {
   const tick = async () => {
     if (!currentOrder) return;
     try {
-      const r = await fetch(API + '/api/order?id=' + encodeURIComponent(currentOrder.id) + '&buyer=' + encodeURIComponent(currentOrder.buyerId || getPhone()));
+      const r = await fetchAPI('/api/order?id=' + encodeURIComponent(currentOrder.id) + '&buyer=' + encodeURIComponent(currentOrder.buyerId || getPhone()));
       const d = await r.json();
       if (!r.ok) return;
       currentOrder = d.order;
@@ -338,7 +343,7 @@ async function resumeFromUrl() {
   if (saved) $('#phone').value = saved;
   if (!saved) { $('#mOrder').textContent = '回跳订单 ' + id + '，请填写下单手机号后查询到账。'; return; }
   try {
-    const r = await fetch(API + '/api/order?id=' + encodeURIComponent(id) + '&buyer=' + encodeURIComponent(saved));
+    const r = await fetchAPI('/api/order?id=' + encodeURIComponent(id) + '&buyer=' + encodeURIComponent(saved));
     const d = await r.json();
     if (!r.ok) return;
     currentOrder = d.order;

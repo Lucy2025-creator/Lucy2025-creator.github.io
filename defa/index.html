@@ -347,7 +347,7 @@ select,input{font-family:inherit;font-size:13px;color:var(--ink)}
 .chapters .mini{flex-basis:100%}
 </style>
 <meta name="robots" content="noindex,nofollow">
-<meta name="quiz-version" content="20261209-fda47d">
+<meta name="quiz-version" content="20261209-244afc">
 </head>
 <body><script>try{var _t=JSON.parse(localStorage.getItem("dfquiz_gate_v1"));if(_t&&_t.h&&(_t.o||!_t.e||Date.now()<=_t.e)){}else{document.body.classList.add("gate-lock")}}catch(e){document.body.classList.add("gate-lock")}</script>
 <div class="app">
@@ -583,6 +583,9 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   var TKEY = ['A', 'B', 'C', 'D', 'E'];
   var INT = [1, 2, 4, 7, 15];         // 艾宾浩斯五轮间隔（天）：1 → 2 → 4 → 7 → 15
   var MASTER_ST = 5;                  // 连续答对 5 轮（累计 1/3/7/14/29 天）即视为掌握
+  var REV_CAP = 160;                  // 单日复习上限，超出的自动顺延（不丢、不堆爆）
+  var NEW_CAP = 120;                  // 单日新题上限
+  var DAY_CAP = 240;                  // 单日总题量上限（复习优先，新题让路）
   var TARGET = '2026-12-31';          // 完全掌握截止日
   var KEY = 'df2026.bank.v1';
 
@@ -729,6 +732,10 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     var left = newCount();
     var days = Math.max(1, diffDays(t, planEnd()) + 1);
     var q = left ? Math.max(1, Math.ceil(left / days)) : 0;
+    /* 单日上限：复习优先占额，新题让路；多出来的复习不动数据、自然顺延到明天 */
+    var revShow = due.slice(0, REV_CAP);
+    var spill = due.length - revShow.length;
+    q = Math.min(q, NEW_CAP, Math.max(0, DAY_CAP - revShow.length));
     var nw = [];
     if (q > 0) {
       ITEMS.forEach(function (_, i) { if (nw.length < q && isNew(i)) nw.push(i); });
@@ -736,11 +743,11 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     // 今天已经做过的题并入今日任务，保证中途接入/升级时进度连续
     var extra = [];
     ITEMS.forEach(function (_, i) {
-      if (answeredToday(i) && due.indexOf(i) < 0 && nw.indexOf(i) < 0) extra.push(i);
+      if (answeredToday(i) && revShow.indexOf(i) < 0 && nw.indexOf(i) < 0) extra.push(i);
     });
-    state.plan = { d: t, due: due, nw: nw, done: extra, rev: false };
+    state.plan = { d: t, due: revShow, nw: nw, done: extra, rev: false, dueAll: due.length, spill: spill };
     var dr = dayRec(t);
-    dr.plan = due.length + nw.length;
+    dr.plan = revShow.length + nw.length;
     save();
     return state.plan;
   }
@@ -922,7 +929,8 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     ITEMS.forEach(function (_, i) { if (mastered(i)) masteredN++; });
     document.getElementById('todayNums').innerHTML =
       '<div>新题 <b>' + p.nw.length + '</b> · 复习 <b>' + p.due.length + '</b></div>' +
-      '<div>掌握 <b>' + masteredN + '</b>/702 · 今日 <b>' + doneToday + '</b></div>';
+      '<div>掌握 <b>' + masteredN + '</b>/702 · 今日 <b>' + doneToday + '</b></div>' +
+      (p.spill ? '<div style="color:#A03A2A">另有 <b>' + p.spill + '</b> 题复习顺延到明天</div>' : '');
 
     var streak = 0;
     for (var k = 0; k < 400; k++) {
@@ -1566,22 +1574,22 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
     miss.forEach(function (r) { backlog += (r.plan - r.nw); });
     var end = planEnd();
     var daysLeft = Math.max(1, diffDays(today(), end) + 1);
-    var extra = backlog > 0 ? Math.ceil(backlog / daysLeft) : 0;
     var base = baselinePace();
+    var fc = forecast(8);
 
-    var h = '<h3>补救计划</h3>';
-    if (!miss.length) {
-      h += '<div class="note">目前没有欠账：从 ' + planStartDate() + ' 起每天的计划都跟上了，保持节奏就行。' +
-        '当前基准是每天 <b>' + base + '</b> 题，计划会在剩余天数里自动微调。</div>';
-    } else {
-      h += '<div class="kv">' +
-        '<div><span>漏掉的天数</span><b>' + miss.length + '</b></div>' +
-        '<div><span>累计欠账</span><b>' + backlog + '</b></div>' +
-        '<div><span>剩余天数</span><b>' + daysLeft + '</b></div>' +
-        '<div><span>每天需补</span><b>+' + extra + '</b></div>' +
-        '</div>';
-      h += '<div class="note">欠账不会被抹掉：每天的计划题量 = 剩余未学 ÷ 剩余天数，漏一天后后面的每天会自动上调（约 +' + extra + ' 题/天）。' +
-        '把「今日计划」跑完，缺口就会逐日补回来。若欠账太多，可把目标日往前挪，或先用「错题重练」把已学部分巩固住。</div>';
+    var h = '<h3>补救计划（自动排期）</h3>';
+    h += '<div class="kv">' +
+      '<div><span>漏掉的天数</span><b>' + miss.length + '</b></div>' +
+      '<div><span>新题欠账</span><b>' + backlog + '</b></div>' +
+      '<div><span>逾期待复习</span><b>' + fc.overdue + '</b></div>' +
+      '<div><span>按此节奏追平</span><b>' + (fc.catchUp > 0 ? fc.catchUp + ' 天' : '已跟上') + '</b></div>' +
+      '</div>';
+
+    h += '<div class="note">规则：① 逾期复习永远排在当天最前面（拖得最久的最先）；② 每天复习最多 ' + REV_CAP +
+      ' 题、总题量最多 ' + DAY_CAP + ' 题，放不下的不顺延、不丢失，第二天自动接着来；' +
+      '③ 复习占满时新题自动让路（最低到 0），欠下的新题按剩余天数重新摊到后面 —— 也就是漏打卡不需要手动补，系统每天重算一次。</div>';
+
+    if (miss.length) {
       h += '<div class="mk-list">';
       miss.slice(-6).reverse().forEach(function (r) {
         h += '<div class="mk-row"><span class="dt">' + r.date.slice(5) + '</span>' +
@@ -1589,30 +1597,67 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
           '<span class="bad">欠 ' + (r.plan - r.nw) + '</span></div>';
       });
       h += '</div>';
+    } else {
+      h += '<div class="note">目前没有欠账：从 ' + planStartDate() + ' 起每天都跟上了，保持节奏就行。基准约 <b>' + base + '</b> 题/天。</div>';
     }
 
-    /* 未来 7 天建议 */
-    var fut = seriesFor(today(), addDays(today(), 6));
-    h += '<table class="plan-table" style="margin-top:14px"><tr><th>日期</th><th>建议新题</th><th>较基准</th><th>到期复习</th></tr>';
-    fut.forEach(function (r, k) {
-      var review = 0;
-      ITEMS.forEach(function (_, i) {
-        var c = state.cards[i];
-        if (c && c.seen && c.st < MASTER_ST && c.due === r.date) review++;
-      });
-      var diff = r.plan - base;
+    /* 未来 8 天自动排期 */
+    h += '<table class="plan-table" style="margin-top:14px"><tr><th>日期</th><th>新题</th><th>复习</th><th>合计</th><th>状态</th></tr>';
+    fc.rows.forEach(function (r, k) {
+      var st = r.total > DAY_CAP ? '超载·顺延' : (r.total >= DAY_CAP * 0.85 ? '接近上限' : '正常');
+      var color = r.total > DAY_CAP ? '#A03A2A' : '#77837C';
       h += '<tr><td>' + (k === 0 ? '今天 ' : '') + r.date.slice(5) + '</td>' +
-        '<td class="n">' + r.plan + '</td>' +
-        '<td class="n" style="color:' + (diff > 0 ? '#A03A2A' : '#77837C') + '">' + (diff > 0 ? '+' + diff : (diff === 0 ? '持平' : diff)) + '</td>' +
-        '<td class="n">' + (review ? review + ' 题' : '—') + '</td></tr>';
+        '<td class="n">' + r.nw + '</td><td class="n">' + r.rev + '</td>' +
+        '<td class="n">' + r.total + '</td><td class="n" style="color:' + color + '">' + st + '</td></tr>';
     });
-    h += '</table><div class="note" style="margin-top:10px">基准 = 全库 ' + ITEMS.length + ' 题 ÷ 从 ' + planStartDate() +
-      ' 到 ' + planEnd() + ' 的天数 ≈ <b>' + base + '</b> 题/天（最后两周留作五轮复习）。</div>';
+    h += '</table>';
+
+    h += '<div class="note" style="margin-top:10px">「复习」列为按当前记忆曲线到期需要复习的题量（含逾期滚动过来的）；排期每天打开时重算，做多会自动减、做少会自动加。</div>';
+    h += '<div class="selfcheck" style="justify-content:flex-start;margin-top:12px">' +
+      '<button class="btn" onclick="App.replan()">按当前进度重新排今天</button>' +
+      '<button class="btn ghost" onclick="App.switchMode(\'review\')">只看逾期待复习</button></div>';
 
     box.innerHTML = h;
   }
 
-  /* ---------- 视图：统计 ---------- */
+  /* ---------- 自动补救：8 天滚动排期 ---------- */
+  function forecast(n) {
+    n = n || 8;
+    var rows = [], carry = 0, left = newCount();
+    var overdue = 0;
+    ITEMS.forEach(function (_, i) {
+      var c = state.cards[i];
+      if (c && c.seen && c.st < MASTER_ST && c.due && c.due < today()) overdue++;
+    });
+    var day = today();
+    for (var k = 0; k < n; k++) {
+      var review = 0;
+      ITEMS.forEach(function (_, i) {
+        var c = state.cards[i];
+        if (c && c.seen && c.st < MASTER_ST && c.due === day) review++;
+      });
+      if (k === 0) review += overdue;
+      review += carry;
+      var daysToEnd = Math.max(1, diffDays(day, planEnd()) + 1);
+      var quota = left > 0 ? Math.ceil(left / daysToEnd) : 0;
+      var revShow = Math.min(review, REV_CAP);
+      carry = review - revShow;
+      var nw = Math.min(quota, NEW_CAP, Math.max(0, DAY_CAP - revShow));
+      rows.push({ date: day, nw: nw, rev: revShow, total: revShow + nw, review: review });
+      left = Math.max(0, left - nw);
+      day = addDays(day, 1);
+    }
+    /* 追平天数：把剩余新题按「每天能塞进去的新题数」下行估算 */
+    var catchUp = 0;
+    if (left > 0 || carry > 0) {
+      var avgRev = Math.round(rows.reduce(function (s, r) { return s + r.rev; }, 0) / rows.length);
+      var room = Math.max(10, Math.min(NEW_CAP, DAY_CAP - avgRev));
+      catchUp = Math.ceil(left / room);
+    }
+    return { rows: rows, overdue: overdue, catchUp: catchUp, carry: carry };
+  }
+
+    /* ---------- 视图：统计 ---------- */
   function renderStats() {
     var seen = 0, ok = 0, no = 0, mN = 0, s0 = 0;
     var dist = [0, 0, 0, 0, 0, 0];
@@ -1795,6 +1840,15 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
       toast('停留时间：' + (state.autoDelay / 1000) + ' 秒');
     },
     exportData: exportData, resetAll: resetAll,
+    replan: function () {
+      // 清掉今日冻结的计划，按当前欠账/复习压力重排
+      state.plan = null;
+      buildQueue(); resetAnswer(); save();
+      renderAll();
+      var p = state.plan || ensurePlan();
+      toast('已重排：新题 ' + p.nw.length + ' · 复习 ' + p.due.length +
+        (p.spill ? '（另有 ' + p.spill + ' 题顺延到明天）' : ''));
+    },
     bankFilter: function () { state.bankShown = 40; renderBank(); },
     bankMore: function () { state.bankShown += 60; renderBank(); },
     practiceOne: practiceOne,

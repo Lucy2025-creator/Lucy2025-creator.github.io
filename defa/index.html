@@ -2440,5 +2440,24 @@ window.__BANK__ = {"chapters":["绪论 担当复兴大任 成就时代新人","�
   setInterval(check, 600000);
 })();
 /* __UPDATE_END__ */</script>
+<script>
+/* 使用打点：给控制台的「题库监控」用，失败静默 */
+(function () {
+  var DEV = 'dfquiz_dev_v1';
+  function dev() { try { return JSON.parse(localStorage.getItem(DEV)) || ''; } catch (e) { return ''; } }
+  function ping(action) {
+    try {
+      fetch('https://opc-shop-api.pages.dev/api/quiz/ping', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bank: 'defa', device: dev(), action: action })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  ping('open');
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#btnSubmit,[data-submit],#btnNext,[data-act="submit"]')) ping('answer');
+  }, true);
+})();
+</script>
 </body>
 </html>

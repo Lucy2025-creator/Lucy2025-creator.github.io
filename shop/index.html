@@ -269,7 +269,7 @@
     var o = Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt || {});
     function hit(base) {
       var ctl = window.AbortController ? new AbortController() : null;
-      var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 12000) : null;
+      var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 7000) : null;
       var oo = ctl ? Object.assign({}, o, { signal: ctl.signal }) : o;
       return fetch(base + path, oo).then(function (r) {
         if (timer) clearTimeout(timer);
@@ -346,6 +346,22 @@
     $('#grid').parentNode.insertBefore(n, $('#grid'));
   }
 
+  /* 后端可达性：true=收银台可用，false=只能看目录 */
+  var ONLINE = null;
+  function showOfflineBuy() {
+    openModal('这台网络连不上收银台', '商品和价格都能看，但下单需要能访问支付接口的线路');
+    mBody.innerHTML = '<p>当前网络到支付接口不通（国内宽带常见）。三个办法，任选其一：</p>' +
+      '<div class="note">1. 用手机 4G/5G 流量打开本页下单（多数情况可通）；<br>' +
+      '2. 挂代理后再点购买；<br>' +
+      '3. 微信/QQ 找店主报商品名，人工开码。</div>' +
+      '<div class="row"><button class="btn alt" id="btnRetryBuy">重试连接</button></div>';
+    document.getElementById('btnRetryBuy').onclick = function () {
+      ONLINE = null;
+      loadProducts();
+      toast('正在重新探测收银台…');
+    };
+  }
+
   function loadProducts() {
     var painted = false;
     /* 1) 先画静态快照：GitHub Pages 国内直连，秒开 */
@@ -358,11 +374,13 @@
     /* 2) 再试在线接口，通了就用实时数据覆盖 */
     stat.then(function () {
       api('/api/products').then(function (d) {
+        ONLINE = true;
         render(d.products || []);
         var old = document.getElementById('catalogWarn');
         if (old) old.parentNode.removeChild(old);
         if (d.mock) noteWarn('当前是演示模式（后端未配置一人付 API Key），点购买会直接发码，不会真实扣款。');
       }).catch(function () {
+        ONLINE = false;
         if (!painted) {
           $('#grid').innerHTML = '<div class="card"><div class="desc">商品加载失败，请检查网络后刷新。</div></div>';
         } else {
@@ -373,6 +391,7 @@
   }
 
   function buy(pid, btn) {
+    if (ONLINE === false) { showOfflineBuy(); return; }
     var phone = (localStorage.getItem(KEY_BUYER) || '').replace(/\D/g, '');
     if (!isPhone(phone)) { askPhone(function () { buy(pid, btn); }); return; }
     buyer = phone;

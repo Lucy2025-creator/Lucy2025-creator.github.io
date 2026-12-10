@@ -44,11 +44,15 @@
   .card:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(16,24,40,.10)}
   .card.hot{border-color:#cfe0ff}
   .tag{position:absolute;top:-9px;right:16px;background:var(--brand);color:#fff;font-size:11.5px;padding:3px 9px;border-radius:999px;letter-spacing:.3px}
-  .card h3{margin:0 0 4px;font-size:17px}
-  .desc{color:var(--muted);font-size:13.5px;min-height:40px;margin:0 0 12px}
-  .price{font-size:28px;font-weight:700;letter-spacing:-.5px}
+  .card h3{margin:0 0 6px;font-size:17px;line-height:1.35;min-height:24px}
+  .desc{color:var(--muted);font-size:13.5px;margin:0 0 10px;line-height:1.5;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .card .desc{flex:1 1 auto;min-height:42px;margin-bottom:10px}
+  .price{font-size:28px;font-weight:700;letter-spacing:-.5px;line-height:1.15}
   .price small{font-size:13px;font-weight:500;color:var(--muted);margin-left:4px}
-  .meta{font-size:12.5px;color:var(--muted);margin:6px 0 16px}
+  .meta{font-size:12.5px;color:var(--muted);margin:4px 0 14px;line-height:1.4}
+  .card .meta{min-height:18px}
+  .card .btn{margin-top:auto;width:100%}
   .btn{
     border:0;border-radius:11px;padding:11px 16px;font-size:14.5px;font-weight:600;cursor:pointer;
     background:var(--brand);color:#fff;transition:background .15s ease,transform .1s ease;
@@ -195,10 +199,11 @@
 <script src="/shop/qr.js"></script>
 <script>
 (function () {
-  /* 后端地址：优先走 pages.dev 反代（国内可直连），失败再回落到 workers.dev */
+  /* 后端地址：pages.dev 反代优先，workers.dev 兜底；两条都不通时用 GitHub Pages 上的静态商品快照 */
   var DEFAULT_API = "https://opc-shop-api.pages.dev";
   var FALLBACK_API = "https://opccodes-shop.wulei2757678400.workers.dev";
   var KEY_API = 'opcshop_api', KEY_BUYER = 'opcshop_buyer';
+  var API_STORE = 'opcshop_api_ok';
   var API = (localStorage.getItem(KEY_API) || new URLSearchParams(location.search).get('api') || DEFAULT_API || '').replace(/\/$/, '');
   var buyer = localStorage.getItem(KEY_BUYER) || '';
   function isPhone(s) { return /^1\d{10}$/.test(String(s || '').replace(/\D/g, '')); }
@@ -263,14 +268,32 @@
     if (!API && location.protocol === 'file:') return Promise.reject(new Error('请先用本地服务器打开，或配置后端地址'));
     var o = Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt || {});
     function hit(base) {
-      return fetch(base + path, o).then(function (r) {
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 12000) : null;
+      var oo = ctl ? Object.assign({}, o, { signal: ctl.signal }) : o;
+      return fetch(base + path, oo).then(function (r) {
+        if (timer) clearTimeout(timer);
         return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; });
-      });
+      }, function (e) { if (timer) clearTimeout(timer); throw e; });
     }
-    return hit(API).catch(function (e) {
-      if (!FALLBACK_API || API === FALLBACK_API) throw e;
-      return hit(FALLBACK_API).catch(function () { throw e; });
-    });
+    var known = localStorage.getItem(API_STORE) || '';
+    var order = [];
+    [known, API, FALLBACK_API].forEach(function (b) { if (b && order.indexOf(b) < 0) order.push(b); });
+    function step(i, firstErr) {
+      if (i >= order.length) return Promise.reject(firstErr || new Error('网络连接失败'));
+      return hit(order[i]).then(function (d) {
+        try { localStorage.setItem(API_STORE, order[i]); } catch (e) {}
+        return d;
+      }, function (e) { return step(i + 1, firstErr || e); });
+    }
+    return step(0, null);
+  }
+
+  /* 静态商品快照（GitHub Pages 托管，国内免代理即可显示） */
+  var CATALOG_URL = 'products.json';
+  function loadStaticCatalog() {
+    return fetch(CATALOG_URL + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
 
   function money(p) { return '¥' + (p.price / 100).toFixed(p.price % 100 ? 2 : 0); }
@@ -283,13 +306,16 @@
     var hot = p.tag === '推荐' || p.tag === '划算' || p.tag === '最划算' || p.tag === '组合';
     var bank = p.bank || 'defa';
     var offline = !p.skuId;
+    var noKey = !offline && p.ready === false;
+    var label = offline ? '即将开售' : (noKey ? '收银台维护中' : '用支付宝购买');
+    var dis = offline || noKey;
     return '<div class="card' + (hot ? ' hot' : '') + '" data-id="' + p.id + '">' +
       (p.tag ? '<span class="tag">' + esc(p.tag) + '</span>' : '') +
       '<h3>' + esc(p.name) + '</h3>' +
       '<p class="desc">' + esc(p.desc || '') + '</p>' +
       '<div class="price">' + (p.priceText || money(p)) + '</div>' +
       '<div class="meta">' + (own ? '永久可用 · 固定当前版本 · 付款后绑定当前设备' : '解锁 ' + p.days + ' 天 · 付款后绑定当前设备') + '</div>' +
-      '<button class="btn"' + (offline ? ' disabled style="opacity:.5;cursor:not-allowed"' : ' data-buy="' + p.id + '"') + '>' + (offline ? '即将开售' : '用支付宝购买') + '</button>' +
+      '<button class="btn"' + (dis ? ' disabled' : ' data-buy="' + p.id + '"') + '>' + label + '</button>' +
       '</div>';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -310,17 +336,39 @@
     });
   }
 
+  function noteWarn(text) {
+    var old = document.getElementById('catalogWarn');
+    if (old) old.parentNode.removeChild(old);
+    var n = document.createElement('div');
+    n.id = 'catalogWarn';
+    n.className = 'warn';
+    n.textContent = text;
+    $('#grid').parentNode.insertBefore(n, $('#grid'));
+  }
+
   function loadProducts() {
-    api('/api/products').then(function (d) {
-      render(d.products || []);
-      if (d.mock) {
-        var n = document.createElement('div');
-        n.className = 'warn';
-        n.textContent = '当前是演示模式（后端未配置一人付 API Key），点购买会直接发码，不会真实扣款。';
-        $('#grid').parentNode.insertBefore(n, $('#grid'));
+    var painted = false;
+    /* 1) 先画静态快照：GitHub Pages 国内直连，秒开 */
+    var stat = loadStaticCatalog().then(function (d) {
+      if (d && d.products && d.products.length) {
+        render(d.products.map(function (p) { p.ready = !!p.ready; return p; }));
+        painted = true;
       }
-    }).catch(function (e) {
-      $('#grid').innerHTML = '<div class="card"><div class="desc">商品加载失败：' + esc(e.message) + '</div></div>';
+    }).catch(function () {});
+    /* 2) 再试在线接口，通了就用实时数据覆盖 */
+    stat.then(function () {
+      api('/api/products').then(function (d) {
+        render(d.products || []);
+        var old = document.getElementById('catalogWarn');
+        if (old) old.parentNode.removeChild(old);
+        if (d.mock) noteWarn('当前是演示模式（后端未配置一人付 API Key），点购买会直接发码，不会真实扣款。');
+      }).catch(function () {
+        if (!painted) {
+          $('#grid').innerHTML = '<div class="card"><div class="desc">商品加载失败，请检查网络后刷新。</div></div>';
+        } else {
+          noteWarn('当前网络连不上收银台，先展示离线目录（价格以付款页为准）。下单需网络能访问支付接口。');
+        }
+      });
     });
   }
 

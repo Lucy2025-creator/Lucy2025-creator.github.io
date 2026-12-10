@@ -116,6 +116,16 @@
         <div style="overflow:auto;margin-top:10px"><table id="prodTable"></table></div>
 
         <div class="head" style="margin-top:24px">
+          <h2>一人付项目 Key（一库一把，收款走各自项目）</h2>
+          <div class="toolbar">
+            <button class="btn alt sm" id="btnReloadKeys">刷新</button>
+            <button class="btn alt sm" id="btnSyncCatalog">同步静态商品页</button>
+          </div>
+        </div>
+        <div class="hint">每把 Key 只能查/收自己项目的套餐。Key 存在 Worker 的 KV 里，只显示尾号。改完会自动把商品快照推到 GitHub Pages（国内免代理就能看到商品）。</div>
+        <div id="keyBox" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:12px"></div>
+
+        <div class="head" style="margin-top:24px">
           <h2>题库更新推送</h2>
           <div class="toolbar">
             <select id="verBank" style="min-width:140px"></select>
@@ -356,24 +366,30 @@
       .catch(function (e) { toast(e.message); });
   };
   $('#btnPullSku').onclick = function () {
-    api('/api/admin/catalog').then(function (d) {
-      var sel = $('#skuPull'), opts = '<option value="">— 选择一人付套餐 —</option>';
-      [[d.quiz, '题库项目'], [d.service, '服务项目']].forEach(function (pair) {
-        var cat = pair[0];
-        if (!cat || !cat.options) return;
-        cat.options.forEach(function (o) {
-          opts += '<option value="' + esc(o.skuId) + '" data-name="' + esc(o.name) + '">' + esc(pair[1]) + ' · ' + esc(o.name) + ' · ¥' + (Number(o.priceYuan) || (o.price / 100)).toFixed(2) + ' · ' + esc(o.skuId) + '</option>';
+    var pays = ['defa', 'junli', 'ai', 'math', 'wenke', 'four'];
+    Promise.all(pays.map(function (pay) {
+      return api('/api/admin/catalog?pay=' + pay).then(function (d) { return { pay: pay, d: d }; }).catch(function () { return null; });
+    })).then(function (rows) {
+      var sel = $('#skuPull'), opts = '<option value="">— 选择一人付套餐 —</option>', n = 0;
+      rows.forEach(function (row) {
+        if (!row || !row.d || !row.d.options) return;
+        row.d.options.forEach(function (o) {
+          n++;
+          opts += '<option value="' + esc(o.skuId) + '" data-pay="' + esc(row.pay) + '" data-name="' + esc(o.name) + '" data-days="' + (o.days || 0) + '">' +
+            esc(row.pay) + ' · ' + esc(o.name) + ' · ¥' + (Number(o.priceYuan) || 0).toFixed(2) + ' · ' + esc(o.skuId) + '</option>';
         });
       });
       sel.innerHTML = opts;
-      toast('已拉取一人付套餐');
+      toast(n ? ('已拉取 ' + n + ' 个套餐') : '没拉到套餐，检查各项目 Key 是否已填');
     }).catch(function (e) { toast(e.message); });
   };
   $('#skuPull').onchange = function () {
     var opt = this.options[this.selectedIndex];
     if (!opt || !opt.value) return;
     var name = opt.getAttribute('data-name') || '';
-    var hit = products.filter(function (p) { return !p.skuId && p.name.replace(/[·（）()\s]/g, '').indexOf(name.slice(0, 4)) >= 0; });
+    var pay = opt.getAttribute('data-pay') || '';
+    var key = name.replace(/[·（）()\s（）：:]/g, '').slice(0, 2);
+    var hit = products.filter(function (p) { return !p.skuId && p.pay === pay && p.name.replace(/[·（）()\s]/g, '').indexOf(key) >= 0; });
     if (hit.length === 1) {
       hit[0].skuId = opt.value;
       renderProducts();
@@ -381,6 +397,49 @@
     } else {
       toast('复制这个 SKU：' + opt.value + '，粘到对应商品的 SKU 格里');
     }
+  };
+
+  /* ---------- 一人付项目 Key ---------- */
+  function renderKeys(keys) {
+    var h = '';
+    (keys || []).forEach(function (k) {
+      h += '<div class="cardbox" style="padding:12px">' +
+        '<div style="font-weight:600;font-size:13.5px">' + esc(k.name) + ' <span class="hint">(' + esc(k.pay) + ')</span></div>' +
+        '<div class="hint" style="margin:4px 0 8px">' + (k.hasKey ? ('已配置 ' + esc(k.tail) + ' · 来源 ' + esc(k.source || 'kv')) : '未配置') + '</div>' +
+        '<div style="display:flex;gap:8px"><input data-key="' + esc(k.pay) + '" placeholder="粘贴 Key（yrp_live_…）" style="flex:1;min-width:0">' +
+        '<button class="btn sm" data-savekey="' + esc(k.pay) + '">保存</button></div>' +
+        '</div>';
+    });
+    h += '<div class="cardbox" style="padding:12px">' +
+      '<div style="font-weight:600;font-size:13.5px">GitHub 同步令牌 <span class="hint">(github)</span></div>' +
+      '<div class="hint" style="margin:4px 0 8px">用于把商品快照写到 GitHub Pages，国内免代理也能看到商品列表</div>' +
+      '<div style="display:flex;gap:8px"><input data-key="github" placeholder="ghp_… / github_pat_…" style="flex:1;min-width:0">' +
+      '<button class="btn sm" data-savekey="github">保存</button></div></div>';
+    $('#keyBox').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-savekey]'), function (b) {
+      b.onclick = function () {
+        var pay = b.getAttribute('data-savekey');
+        var inp = document.querySelector('[data-key="' + pay + '"]');
+        var v = (inp.value || '').trim();
+        if (!v) { toast('先粘贴 Key'); return; }
+        api('/api/admin/keys', { method: 'POST', body: JSON.stringify({ pay: pay, key: v }) })
+          .then(function (d) {
+            inp.value = '';
+            toast('已保存 ' + pay + (d.sync && d.sync.ok ? ' · 快照已同步' : (d.sync && d.sync.error ? ' · 快照同步失败：' + d.sync.error : '')));
+            loadKeys();
+            loadProducts();
+          }).catch(function (e) { toast(e.message); });
+      };
+    });
+  }
+  function loadKeys() {
+    return api('/api/admin/keys').then(function (d) { renderKeys(d.keys); });
+  }
+  $('#btnReloadKeys').onclick = function () { loadKeys().then(function () { toast('已刷新'); }).catch(function (e) { toast(e.message); }); };
+  $('#btnSyncCatalog').onclick = function () {
+    api('/api/admin/sync-catalog', { method: 'POST' }).then(function (d) {
+      toast(d.sync && d.sync.ok ? ('已同步 ' + d.sync.count + ' 个商品到静态页') : ('同步失败：' + ((d.sync && d.sync.error) || '未知')));
+    }).catch(function (e) { toast(e.message); });
   };
 
   /* ---------- 实时套餐总览 ---------- */
@@ -710,7 +769,7 @@
       if (t === 'buyers') loadBuyers();
       if (t === 'orders') loadOrders();
       if (t === 'service') loadService().catch(function (e) { toast(e.message); });
-      if (t === 'products') loadBanks().then(loadQuizVer).catch(function () {});
+      if (t === 'products') loadBanks().then(loadQuizVer).catch(function () { loadKeys().catch(function () {}); });
     };
   });
 
@@ -719,6 +778,7 @@
       if (e.status === 401) { showMain(false); toast('口令失效，请重新登录'); }
     });
     loadBanks().then(loadQuizVer).catch(function () {});
+    loadKeys().catch(function () {});
     loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers();
   }
 

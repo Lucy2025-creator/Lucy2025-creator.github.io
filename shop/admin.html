@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>控制台 · 验证码商店</title>
+<title>控制台 · 题库商城</title>
 <style>
   :root{--bg:#f6f7f9;--surface:#fff;--ink:#131618;--muted:#5f6b76;--line:#e6e9ee;--brand:#1677ff;--brand-ink:#0d5cd7;--danger:#d64545;--green:#0e9f6e}
   *{box-sizing:border-box}
@@ -62,7 +62,7 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="logo"><span class="dot"></span> 验证码商店 · 控制台</div>
+    <div class="logo"><span class="dot"></span> 题库商城 · 控制台</div>
     <div style="display:flex;gap:8px">
       <a class="ghost" href="./index.html">前台商城</a>
       <button class="ghost" id="btnOut">退出</button>
@@ -83,7 +83,7 @@
     <div class="stats" id="stats"></div>
     <div class="panel">
       <div class="tabs">
-        <button class="on" data-tab="products">商品</button>
+        <button class="on" data-tab="products">商品与监控</button>
         <button data-tab="codes">验证码</button>
         <button data-tab="beta">内测码</button>
         <button data-tab="buyers">已购用户</button>
@@ -93,25 +93,45 @@
 
       <div id="tab-products">
         <div class="head">
-          <h2>实时套餐（直接来自一人付）</h2>
-          <button class="btn alt sm" id="btnReloadCatalog">刷新</button>
+          <h2>题库监控 · 实时使用状态</h2>
+          <div class="toolbar">
+            <button class="btn alt sm" id="btnReloadBanks">刷新</button>
+          </div>
         </div>
-        <div class="hint">这里显示的是真正在卖的东西。改价格、加套餐、下架，去一人付控制台操作，商城和这里会自动同步，不需要改代码。</div>
-        <div id="liveBox" style="margin-top:10px"></div>
+        <div class="hint">每日开题 / 交题打点来自题库页面（思政、军理已接入）；计AI、数分两个站暂未埋点，只统计订单。数字按北京时间自然日。</div>
+        <div id="bankBox" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:12px"></div>
 
-        <div class="head" style="margin-top:22px">
+        <div class="head" style="margin-top:24px">
+          <h2>商品管理（改这里 = 改商城）</h2>
+          <div class="toolbar">
+            <button class="btn alt sm" id="btnAdd">+ 新增商品</button>
+            <button class="btn sm" id="btnSave">保存全部</button>
+          </div>
+        </div>
+        <div class="hint">价格用「分」：990 = ¥9.90。SKU 必须是一人付控制台里已建好的套餐（点右侧「拉取套餐」可以按名字对号）。SKU 空着 = 商城显示「即将开售」。</div>
+        <div class="toolbar" style="margin-top:10px">
+          <select id="skuPull" style="min-width:320px"></select>
+          <button class="btn alt sm" id="btnPullSku">拉取一人付套餐</button>
+        </div>
+        <div style="overflow:auto;margin-top:10px"><table id="prodTable"></table></div>
+
+        <div class="head" style="margin-top:24px">
           <h2>题库更新推送</h2>
           <div class="toolbar">
+            <select id="verBank" style="min-width:140px"></select>
             <button class="btn alt sm" id="btnReloadQuizVer">刷新</button>
           </div>
         </div>
-        <div class="hint">题库页面打开后会向这里查询版本。用户答题时不打断，只在右下角提示「有新版本」，由本人点更新。改题库实际内容用 <code>python push_update.py --note "..."</code>，这里用于纠正版本号、改说明或加急提示。</div>
+        <div class="hint">每个题库单独一个版本号。题库页打开后向这里查询，有新版本只在右下角提示，由本人点更新；「加急」会让提示弹得更明显。改题库实际内容仍用 <code>python push_update.py --note "..."</code>。</div>
         <div class="cardbox" style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
           <label style="display:block">当前线上版本
             <div id="quizVerNow" style="font-family:ui-monospace,monospace;color:#1E5A47;font-weight:600">—</div>
           </label>
           <label style="display:block">版本号
             <input id="quizVerInput" style="width:180px" placeholder="20261209-abcdef" />
+          </label>
+          <label style="display:block">题量
+            <input id="quizVerCount" class="num" type="number" min="0" placeholder="559" />
           </label>
           <label style="display:block;flex:1;min-width:220px">更新说明
             <input id="quizVerNote" style="width:100%" placeholder="新增 12 题 · 修正 3 处解析" />
@@ -122,16 +142,6 @@
           <button class="btn sm" id="btnSaveQuizVer">提交</button>
         </div>
         <div class="hint" id="quizVerAt"></div>
-
-        <div class="head" style="margin-top:22px">
-          <h2>本地兜底商品（仅演示模式生效）</h2>
-          <div class="toolbar">
-            <button class="btn alt sm" id="btnAdd">+ 新增商品</button>
-            <button class="btn sm" id="btnSave">保存全部</button>
-          </div>
-        </div>
-        <div class="hint">配置了 API Key 后，前台售卖完全以一人付为准，这部分只在 Key 缺失时兜底。价格用「分」填写：990 = ¥9.90。</div>
-        <div style="overflow:auto;margin-top:10px"><table id="prodTable"></table></div>
       </div>
 
       <div id="tab-codes" style="display:none">
@@ -245,27 +255,79 @@
   };
   $('#btnOut').onclick = function () { localStorage.removeItem(KEY_TOKEN); token = ''; showMain(false); };
 
-  /* ---------- 商品 ---------- */
+  /* ---------- 题库监控 ---------- */
+  var BANKS = {}, BANK_LIST = [];
+  function bankName(id) { return (BANKS[id] && BANKS[id].name) || id; }
+
+  function renderBanks(list) {
+    BANK_LIST = list || [];
+    var h = '';
+    BANK_LIST.forEach(function (b) {
+      var t = b.today || {};
+      h += '<div class="stat" style="padding:14px 16px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">' +
+        '<b style="font-size:14.5px">' + esc(b.name) + '</b>' +
+        '<span class="tag ' + (b.version ? 'ok' : 'off') + '">' + (b.version ? 'v ' + esc(b.version.slice(-6)) : '未登记版本') + '</span></div>' +
+        '<div class="hint" style="margin:8px 0 6px">题量 <b>' + (b.count || '—') + '</b> · 订单 ' + (b.orders || 0) + ' 单 · 流水 ¥' + ((b.revenue || 0) / 100).toFixed(2) + '</div>' +
+        '<div class="hint">今日：开题 <b>' + (t.opens || 0) + '</b> · 作答 <b>' + (t.answers || 0) + '</b> · 活跃设备 <b>' + (t.users || 0) + '</b></div>' +
+        '<div class="hint" style="margin-top:4px">' + (t.last ? '最后活动 ' + esc(t.last.replace('T', ' ').slice(5, 16)) : '今天还没人打开') + '</div>' +
+        '<div style="display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:8px">' +
+        (b.week || []).map(function (w) {
+          var max = Math.max.apply(null, (b.week || []).map(function (x) { return x.opens || 0; }).concat([1]));
+          var hh = Math.round(((w.opens || 0) / max) * 30) + 3;
+          return '<div title="' + esc(w.day) + ' 开题 ' + w.opens + ' / 作答 ' + w.answers + '" style="flex:1;height:' + hh + 'px;background:linear-gradient(180deg,#5aa0ff,#1677ff);border-radius:3px"></div>';
+        }).join('') + '</div>' +
+        '<div style="margin-top:8px"><a class="hint" href="' + esc(b.url) + '" target="_blank" rel="noopener">打开题库 ↗</a></div>' +
+        '</div>';
+    });
+    $('#bankBox').innerHTML = h || '<div class="hint">读取中…</div>';
+  }
+  function loadBanks() {
+    return api('/api/admin/banks').then(function (d) {
+      BANKS = d.defs || {};
+      var sel = $('#verBank'), cur = sel.value;
+      var opts = '';
+      Object.keys(BANKS).forEach(function (k) { opts += '<option value="' + k + '">' + esc(BANKS[k].short || BANKS[k].name) + '</option>'; });
+      sel.innerHTML = opts;
+      if (cur && BANKS[cur]) sel.value = cur;
+      renderBanks(d.banks || []);
+    });
+  }
+  $('#btnReloadBanks').onclick = function () { loadBanks().then(function () { toast('已刷新'); }).catch(function (e) { toast(e.message); }); };
+
+  /* ---------- 商品管理 ---------- */
   function renderProducts() {
-    var h = '<tr><th style="width:110px">名称</th><th>描述</th><th style="width:96px">价格(分)</th><th style="width:96px">展示价</th>' +
-      '<th style="width:70px">发码数</th><th style="width:70px">天数</th><th style="width:70px">角标</th><th style="width:120px">SKU</th><th style="width:60px">上架</th><th style="width:60px"></th></tr>';
+    var h = '<tr><th style="width:96px">题库</th><th style="width:150px">名称</th><th>描述</th><th style="width:80px">价格(分)</th><th style="width:86px">展示价</th>' +
+      '<th style="width:64px">天数</th><th style="width:74px">类型</th><th style="width:66px">角标</th><th style="width:140px">SKU</th><th style="width:50px">上架</th><th style="width:56px"></th></tr>';
     products.forEach(function (p, i) {
+      var bank = p.bank || 'defa';
+      var bopts = '';
+      Object.keys(BANKS).forEach(function (k) { bopts += '<option value="' + k + '"' + (k === bank ? ' selected' : '') + '>' + esc(BANKS[k].short || k) + '</option>'; });
+      bopts += '<option value="bundle"' + (bank === 'bundle' ? ' selected' : '') + '>组合包</option>';
       h += '<tr data-i="' + i + '">' +
+        '<td><select data-f="bank" style="padding:5px 7px;font-size:12.5px">' + bopts + '</select></td>' +
         '<td><input data-f="name" value="' + esc(p.name) + '"></td>' +
         '<td><input data-f="desc" value="' + esc(p.desc) + '"></td>' +
         '<td><input data-f="price" class="num" type="number" value="' + (p.price || 0) + '"></td>' +
         '<td><input data-f="priceText" value="' + esc(p.priceText || '') + '" placeholder="¥9.9"></td>' +
-        '<td><input data-f="codeCount" class="num" type="number" min="1" value="' + (p.codeCount || 1) + '"></td>' +
-        '<td><input data-f="days" class="num" type="number" min="1" value="' + (p.days || 30) + '"></td>' +
+        '<td><input data-f="days" class="num" type="number" min="0" value="' + (p.days || 0) + '"></td>' +
+        '<td><select data-f="tier" style="padding:5px 7px;font-size:12.5px"><option value="sub"' + (p.tier !== 'own' ? ' selected' : '') + '>订阅</option><option value="own"' + (p.tier === 'own' ? ' selected' : '') + '>买断</option></select></td>' +
         '<td><input data-f="tag" value="' + esc(p.tag || '') + '"></td>' +
-        '<td><input data-f="skuId" value="' + esc(p.skuId || '') + '" placeholder="可空"></td>' +
+        '<td><input data-f="skuId" value="' + esc(p.skuId || '') + '" placeholder="' + (p.skuId ? '' : '待绑定') + '"></td>' +
         '<td style="text-align:center"><input data-f="active" type="checkbox" style="width:auto" ' + (p.active !== false ? 'checked' : '') + '></td>' +
-        '<td style="text-align:right"><button class="btn danger sm" data-del="' + i + '">删除</button></td>' +
+        '<td style="text-align:right"><button class="btn danger sm" data-del="' + i + '">删</button></td>' +
         '</tr>';
     });
     $('#prodTable').innerHTML = h;
     Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
-      b.onclick = function () { products.splice(+b.getAttribute('data-del'), 1); renderProducts(); };
+      b.onclick = function () {
+        var i = +b.getAttribute('data-del');
+        var p = products[i];
+        if (!p) return;
+        if (!confirm('删除商品「' + p.name + '」？商城立即下架。')) return;
+        products.splice(i, 1);
+        renderProducts();
+      };
     });
   }
   function collectProducts() {
@@ -274,74 +336,79 @@
       Array.prototype.forEach.call(tr.querySelectorAll('[data-f]'), function (inp) {
         var f = inp.getAttribute('data-f');
         if (f === 'active') p.active = inp.checked;
-        else if (f === 'price' || f === 'codeCount' || f === 'days') p[f] = Number(inp.value) || 0;
+        else if (f === 'price' || f === 'days') p[f] = Number(inp.value) || 0;
         else p[f] = inp.value;
+        if (f === 'bank' && p.bank !== 'bundle') delete p.banks;
       });
     });
     return products;
   }
   $('#btnAdd').onclick = function () {
-    products.push({ id: 'p_' + Date.now().toString(36), name: '新套餐', desc: '', price: 900, priceText: '', codeCount: 1, days: 30, tag: '', skuId: '', active: true, sort: products.length + 1 });
+    products.push({
+      id: 'p_' + Date.now().toString(36), bank: BANK_LIST[0] ? BANK_LIST[0].id : 'defa', name: '新商品', desc: '',
+      price: 990, priceText: '¥9.90', codeCount: 1, days: 60, tier: 'sub', tag: '', skuId: '', active: true, sort: products.length + 1,
+    });
     renderProducts();
   };
   $('#btnSave').onclick = function () {
     api('/api/admin/products', { method: 'PUT', body: JSON.stringify({ products: collectProducts() }) })
-      .then(function (d) { products = d.products; renderProducts(); toast('已保存，前台立即生效'); loadStats(); })
+      .then(function (d) { products = d.products || []; renderProducts(); toast('已保存，商城立即生效'); loadStats(); loadBanks(); })
       .catch(function (e) { toast(e.message); });
+  };
+  $('#btnPullSku').onclick = function () {
+    api('/api/admin/catalog').then(function (d) {
+      var sel = $('#skuPull'), opts = '<option value="">— 选择一人付套餐 —</option>';
+      [[d.quiz, '题库项目'], [d.service, '服务项目']].forEach(function (pair) {
+        var cat = pair[0];
+        if (!cat || !cat.options) return;
+        cat.options.forEach(function (o) {
+          opts += '<option value="' + esc(o.skuId) + '" data-name="' + esc(o.name) + '">' + esc(pair[1]) + ' · ' + esc(o.name) + ' · ¥' + (Number(o.priceYuan) || (o.price / 100)).toFixed(2) + ' · ' + esc(o.skuId) + '</option>';
+        });
+      });
+      sel.innerHTML = opts;
+      toast('已拉取一人付套餐');
+    }).catch(function (e) { toast(e.message); });
+  };
+  $('#skuPull').onchange = function () {
+    var opt = this.options[this.selectedIndex];
+    if (!opt || !opt.value) return;
+    var name = opt.getAttribute('data-name') || '';
+    var hit = products.filter(function (p) { return !p.skuId && p.name.replace(/[·（）()\s]/g, '').indexOf(name.slice(0, 4)) >= 0; });
+    if (hit.length === 1) {
+      hit[0].skuId = opt.value;
+      renderProducts();
+      toast('已绑定到「' + hit[0].name + '」，记得点保存');
+    } else {
+      toast('复制这个 SKU：' + opt.value + '，粘到对应商品的 SKU 格里');
+    }
   };
 
   /* ---------- 实时套餐总览 ---------- */
-  function renderLive(d) {
-    function block(title, cat, err, mock, note) {
-      var h = '<div style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
-        '<b style="font-size:14px">' + esc(title) + '</b>' +
-        '<span class="tag ' + (mock ? 'warn' : 'ok') + '">' + (mock ? '未配置 Key · 演示模式' : '已接通 · 真实收款') + '</span></div>';
-      if (err) h += '<div class="hint" style="color:#a3312a">读取失败：' + esc(err) + '</div>';
-      if (!cat || !cat.options || !cat.options.length) {
-        h += '<div class="hint">' + (err ? '' : '暂无在售套餐') + '</div>' + (note ? '<div class="hint">' + note + '</div>' : '') + '</div>';
-        return h;
-      }
-      h += '<div class="hint" style="margin-bottom:6px">' + esc(cat.name) + ' · ' + esc(cat.billingMode || '') + '</div>';
-      h += '<table><tr><th>套餐</th><th>价格</th><th>额度</th><th>sku_id</th></tr>';
-      cat.options.forEach(function (o) {
-        var amount = o.points ? (o.points + ' 点') : (o.days + ' 天');
-        var price = o.priceText || ('¥' + (o.price / 100).toFixed(2));
-        h += '<tr><td>' + esc(o.name) + '</td><td>' + esc(price) + '</td><td>' + esc(amount) +
-          '</td><td class="mono hint">' + esc(o.skuId) + '</td></tr>';
-      });
-      h += '</table>' + (note ? '<div class="hint" style="margin-top:6px">' + note + '</div>' : '') + '</div>';
-      return h;
-    }
-    $('#liveBox').innerHTML =
-      block('思想政治理论课 · 期末题库（时长包）', d.quiz, d.quizErr, d.mock.quiz, '付款后按手机号签发设备通行证，一台设备一张，最多 3 台。') +
-      block('校园事务帮办（次数/积分包）', d.service, d.svcErr, d.mock.service, '付款买点数，按单在「服务核销」里扣点。');
-  }
-  function loadCatalog() {
-    return api('/api/admin/catalog').then(function (d) { renderLive(d); })
-      .catch(function (e) { $('#liveBox').innerHTML = '<div class="hint" style="color:#a3312a">读取失败：' + esc(e.message) + '</div>'; });
-  }
-  $('#btnReloadCatalog').onclick = function () { loadCatalog().then(function () { toast('已刷新'); }); };
+  function loadCatalog() { return api('/api/admin/catalog'); }
 
-  /* ---------- 题库版本推送 ---------- */
+  /* ---------- 题库版本推送（按题库） ---------- */
+  function curVerBank() { return $('#verBank').value || 'defa'; }
   function loadQuizVer() {
-    return api('/api/admin/quiz/version').then(function (d) {
+    var bank = curVerBank();
+    return api('/api/admin/quiz/version?bank=' + encodeURIComponent(bank)).then(function (d) {
       var m = (d && d.meta) || {};
-      $('#quizVerNow').textContent = m.version || '未登记';
+      $('#quizVerNow').textContent = (m.version || '未登记') + (m.count ? ' · ' + m.count + ' 题' : '');
       $('#quizVerInput').value = m.version || '';
+      $('#quizVerCount').value = m.count || '';
       $('#quizVerNote').value = m.note || '';
       $('#quizVerForce').checked = !!m.force;
-      $('#quizVerAt').textContent = m.at ? ('上次登记：' + m.at.replace('T', ' ').slice(0, 16) + (m.force ? ' · 加急' : '')) : '还没有登记过版本，题库页面不会提示更新。';
+      $('#quizVerAt').textContent = m.at ? ('上次登记：' + m.at.replace('T', ' ').slice(0, 16) + (m.force ? ' · 加急' : '')) : '这个题库还没登记过版本，页面不会提示更新。';
     }).catch(function (e) { $('#quizVerNow').textContent = '读取失败：' + e.message; });
   }
+  $('#verBank').onchange = function () { loadQuizVer(); };
   $('#btnReloadQuizVer').onclick = function () { loadQuizVer().then(function () { toast('已刷新'); }); };
   $('#btnSaveQuizVer').onclick = function () {
     var v = $('#quizVerInput').value.trim();
     if (!v) { toast('版本号不能为空'); return; }
     api('/api/admin/quiz/version', {
       method: 'POST',
-      body: JSON.stringify({ version: v, note: $('#quizVerNote').value.trim(), force: $('#quizVerForce').checked })
-    }).then(function () { toast('已推送'); return loadQuizVer(); })
+      body: JSON.stringify({ bank: curVerBank(), version: v, count: Number($('#quizVerCount').value) || 0, note: $('#quizVerNote').value.trim(), force: $('#quizVerForce').checked })
+    }).then(function () { toast('已推送'); return loadQuizVer(); }).then(loadBanks)
       .catch(function (e) { toast(e.message); });
   };
 
@@ -643,15 +710,16 @@
       if (t === 'buyers') loadBuyers();
       if (t === 'orders') loadOrders();
       if (t === 'service') loadService().catch(function (e) { toast(e.message); });
-      if (t === 'products') loadCatalog();
+      if (t === 'products') loadBanks().then(loadQuizVer).catch(function () {});
     };
   });
 
   function boot() {
-    api('/api/admin/products').then(function (d) { products = d.products || []; renderProducts(); }).catch(function (e) {
+    api('/api/admin/products').then(function (d) { products = d.stored || d.products || []; renderProducts(); }).catch(function (e) {
       if (e.status === 401) { showMain(false); toast('口令失效，请重新登录'); }
     });
-    loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers(); loadCatalog(); loadQuizVer();
+    loadBanks().then(loadQuizVer).catch(function () {});
+    loadStats(); loadCodes(); loadOrders(); loadBeta(); loadBuyers();
   }
 
   $('#apiHint').textContent = API ? ('后端：' + API) : '后端：同源';

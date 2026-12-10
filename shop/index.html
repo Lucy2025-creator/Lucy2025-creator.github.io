@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>验证码商店 · 德法题库</title>
+<title>题库商城 · 思政+军理+计AI+数分</title>
 <style>
   :root{
     --bg:#f6f7f9; --surface:#fff; --ink:#131618; --muted:#5f6b76;
@@ -110,7 +110,7 @@
 <div class="wrap">
   <header>
     <div class="bar">
-      <div class="logo"><span class="dot"></span> 德法题库 · 验证码商店</div>
+      <div class="logo"><span class="dot"></span> 题库商城 · 思政 + 军理</div>
       <div style="display:flex;gap:8px">
         <button class="ghost" id="btnMine">我的验证码</button>
         <a class="ghost" href="./service/">代办帮办</a>
@@ -120,8 +120,8 @@
   </header>
 
   <section class="hero">
-    <h1>买时长卡跟更新，或者买断当前版本</h1>
-    <p class="sub">702 道题 · 艾宾浩斯复习 · 错题本 · 学习日历。时长卡一直跟到最新题库；买断版固定在你买的那一版、永久可用、不含后续新增。支付宝付款后自动为当前设备开通，不用记码、不用输码。</p>
+    <h1>思政、军理、计AI、数分 · 一个入口全买</h1>
+    <p class="sub">思政 702 题、军理 559 题、计AI、数分（课后题整理），都带艾宾浩斯复习、错题本、学习日历。时长卡一直跟更新；买断版固定在你买的那一版、永久可用。支付宝付款后自动为当前设备开通，不用记码。</p>
     <div class="pills">
       <span class="pill">支付宝实时收款</span>
       <span class="pill">付款即开通</span>
@@ -178,7 +178,7 @@
   </section>
 
   <footer>
-    <span>© 2026 德法题库 · 本站仅提供学习工具，不涉及任何课程成绩</span>
+    <span>© 2026 题库商城 · 本站仅提供学习工具，不涉及任何课程成绩</span>
     <span><a href="#" id="cfgLink">接口设置</a></span>
   </footer>
 </div>
@@ -238,8 +238,20 @@
     return v;
   }
   function normDev(s) { return String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
-  function saveToken(exp, tier) {
-    try { localStorage.setItem(TOK_KEY, JSON.stringify({ h: 'offline-' + normDev(deviceCode()), o: 0, t: tier === 'own' ? 'own' : 'sub', at: Date.now(), e: Number(exp) || (tier === 'own' ? 0 : (Date.now() + 30 * 86400000)) })); return true; } catch (e) { return false; }
+  var TOK_KEYS = { defa: 'dfquiz_gate_v1', junli: 'dfjun_gate_v1', ai: 'dfai_gate_v1', math: 'dfmath_gate_v1' };
+  function saveToken(exp, tier, banks, pass) {
+    var list = (banks && banks.length) ? banks : ['defa'];
+    var ok = true;
+    list.forEach(function (b) {
+      var key = TOK_KEYS[b];
+      if (!key) return;
+      try {
+        var rec = { h: 'offline-' + normDev(deviceCode()), o: 0, t: tier === 'own' ? 'own' : 'sub', at: Date.now(), e: Number(exp) || (tier === 'own' ? 0 : (Date.now() + 30 * 86400000)) };
+        if (pass) rec.p = pass;
+        localStorage.setItem(key, JSON.stringify(rec));
+      } catch (e) { ok = false; }
+    });
+    return ok;
   }
   function fmtDay(ts) { var d = new Date(Number(ts)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function gotoQuiz(url) { location.href = url || '/defa/'; }
@@ -263,30 +275,35 @@
 
   function money(p) { return '¥' + (p.price / 100).toFixed(p.price % 100 ? 2 : 0); }
 
+  var BANK_LABEL = { defa: '思政', junli: '军理', ai: '计AI', math: '数分', bundle: '组合' };
+  var BANK_ORDER = ['defa', 'junli', 'ai', 'math', 'bundle'];
+
   function cardHTML(p) {
     var own = p.tier === 'own';
-    var hot = p.tag === '推荐' || p.tag === '划算';
+    var hot = p.tag === '推荐' || p.tag === '划算' || p.tag === '最划算' || p.tag === '组合';
+    var bank = p.bank || 'defa';
+    var offline = !p.skuId;
     return '<div class="card' + (hot ? ' hot' : '') + '" data-id="' + p.id + '">' +
       (p.tag ? '<span class="tag">' + esc(p.tag) + '</span>' : '') +
       '<h3>' + esc(p.name) + '</h3>' +
       '<p class="desc">' + esc(p.desc || '') + '</p>' +
       '<div class="price">' + (p.priceText || money(p)) + '</div>' +
       '<div class="meta">' + (own ? '永久可用 · 固定当前版本 · 付款后绑定当前设备' : '解锁 ' + p.days + ' 天 · 付款后绑定当前设备') + '</div>' +
-      '<button class="btn" data-buy="' + p.id + '">用支付宝购买</button>' +
+      '<button class="btn"' + (offline ? ' disabled style="opacity:.5;cursor:not-allowed"' : ' data-buy="' + p.id + '"') + '>' + (offline ? '即将开售' : '用支付宝购买') + '</button>' +
       '</div>';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   function render(list) {
-    var subs = list.filter(function (p) { return p.tier !== 'own'; });
-    var owns = list.filter(function (p) { return p.tier === 'own'; });
     var html = '';
-    if (subs.length) {
-      html += '<div class="gridsec">持续更新 · 含后续新增与修订</div>' + subs.map(cardHTML).join('');
-    }
-    if (owns.length) {
-      html += '<div class="gridsec">买断 · 只买当前版本，永久可用，不含后续更新</div>' + owns.map(cardHTML).join('');
-    }
+    BANK_ORDER.forEach(function (bk) {
+      var group = list.filter(function (p) { return (p.bank || 'defa') === bk; });
+      if (!group.length) return;
+      var subs = group.filter(function (p) { return p.tier !== 'own'; });
+      var owns = group.filter(function (p) { return p.tier === 'own'; });
+      html += '<div class="gridsec">' + (BANK_LABEL[bk] || '题库') + (bk === 'bundle' ? ' · 多库一起买更便宜' : ' · 持续更新 / 买断可选') + '</div>';
+      html += subs.map(cardHTML).join('') + owns.map(cardHTML).join('');
+    });
     $('#grid').innerHTML = html || '<div class="card"><div class="desc">暂无在售商品，请稍后再来。</div></div>';
     Array.prototype.forEach.call(document.querySelectorAll('[data-buy]'), function (b) {
       b.onclick = function () { buy(b.getAttribute('data-buy'), b); };
@@ -459,7 +476,7 @@
     if (!oid) { actFail('没拿到订单号，请到「我的验证码」里用码激活本设备'); return; }
     api('/api/pass', { method: 'POST', body: JSON.stringify({ orderId: oid, device: deviceCode() }) })
       .then(function (d) {
-        if (!saveToken(d.expiresAt, d.tier)) return actFail('浏览器禁止写入本地存储');
+        if (!saveToken(d.expiresAt, d.tier, d.banks, d.pass)) return actFail('浏览器禁止写入本地存储');
         actOK(d.expiresAt, d.tier, d.url);
       })
       .catch(function (e) { actFail(e.message); });
@@ -535,7 +552,7 @@
         return api('/api/activate', { method: 'POST', body: JSON.stringify({ code: code, device: dev, buyerId: buyer }) });
       })
       .then(function (d) {
-        if (!saveToken(d.expiresAt, d.tier)) throw new Error('浏览器禁止写入本地存储');
+        if (!saveToken(d.expiresAt, d.tier, d.banks, d.pass)) throw new Error('浏览器禁止写入本地存储');
         btnAct.textContent = '已激活 ✓';
         var ownA = d.tier === 'own';
         var row = document.createElement('div');
@@ -576,7 +593,7 @@
     btnFind.disabled = true; btnFind.textContent = '查询中…';
     api('/api/lookup', { method: 'POST', body: JSON.stringify({ phone: phone, pin: pin, device: deviceCode() }) })
       .then(function (d) {
-        if (!saveToken(d.expiresAt, d.tier)) throw new Error('浏览器禁止写入本地存储');
+        if (!saveToken(d.expiresAt, d.tier, d.banks, d.pass)) throw new Error('浏览器禁止写入本地存储');
         localStorage.setItem(KEY_BUYER, phone); buyer = phone;
         try {
           var pm = JSON.parse(localStorage.getItem('opcshop_pins') || '{}');

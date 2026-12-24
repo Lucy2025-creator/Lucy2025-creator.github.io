@@ -1,0 +1,2 @@
+ai-exam/env_check.py -text -diff
+ai-exam/dl.html text eol=lf

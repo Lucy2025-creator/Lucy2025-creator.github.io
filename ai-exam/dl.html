@@ -9,8 +9,8 @@
   :root { color-scheme: light dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center;
          font: 15px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-         background: #f6f6f4; color: #333; }
-  .card { width: min(520px, 88vw); padding: 28px 26px 22px; background: #fff;
+         background: #f6f6f4; color: #333; padding: 24px 0; }
+  .card { width: min(560px, 90vw); padding: 28px 26px 22px; background: #fff;
           border: 1px solid #e6e6e2; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.05); }
   h1 { margin: 0 0 4px; font-size: 19px; font-weight: 600; letter-spacing: .2px; }
   .sub { margin: 0 0 18px; color: #8a8a86; font-size: 13px; }
@@ -20,10 +20,11 @@
   .btn:hover { background: #111; }
   .btn small { opacity: .65; font-size: 12px; }
   .meta { margin: 14px 0 0; font-size: 12px; color: #9a9a96; word-break: break-all; }
-  .use { margin: 18px 0 0; padding: 12px 14px; background: #fafaf8; border-radius: 9px;
+  .box { margin: 18px 0 0; padding: 12px 14px; background: #fafaf8; border-radius: 9px;
          font-size: 13px; color: #6a6a66; }
-  .use b { color: #444; font-weight: 600; }
-  .use ol { margin: 6px 0 0; padding-left: 18px; }
+  .box b { color: #444; font-weight: 600; }
+  .box ol { margin: 6px 0 0; padding-left: 18px; }
+  .box li { margin: 4px 0; word-break: break-all; }
   a.plain { color: #8a8a86; }
 </style>
 </head>
@@ -41,7 +42,17 @@
       SHA256 前缀：10A826DC 5E18E6C3
     </p>
 
-    <div class="use">
+    <div class="box">
+      <b>国内直连（免代理，浏览器直接打开就下）</b>
+      <ol>
+        <li>短链（最好记）：<a href="https://tinyurl.com/aiexampy">tinyurl.com/aiexampy</a></li>
+        <li>镜像一：<a href="https://gh-proxy.com/https://raw.githubusercontent.com/Lucy2025-creator/Lucy2025-creator.github.io/main/ai-exam/env_check.py">gh-proxy.com/…/env_check.py</a></li>
+        <li>镜像二：<a href="https://ghproxy.net/https://raw.githubusercontent.com/Lucy2025-creator/Lucy2025-creator.github.io/main/ai-exam/env_check.py">ghproxy.net/…/env_check.py</a></li>
+      </ol>
+      三个入口下载到的文件字节完全相同（SHA256 一致），任选其一。
+    </div>
+
+    <div class="box">
       <b>怎么用</b>
       <ol>
         <li>下载后放到任意目录，用 Python 自带的 <b>IDLE</b> 打开。</li>
